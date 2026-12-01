@@ -1,4 +1,4 @@
-/* Partnership Portal .
+/* Opperties Platform .
    Static front end: GitHub Pages. Data, login, live sync: Supabase (row-level security on every table). */
 (function () {
   'use strict';
@@ -169,9 +169,16 @@
   var PROV_LABEL = { drive: 'Google Drive', sharepoint: 'SharePoint', onedrive: 'OneDrive', dropbox: 'Dropbox', other: 'Link' };
   function mapLink(site, base) {
     var p = S.site_parcels.filter(function (x) { return x.site_id === site.id; }).map(function (x) { return x.apn; });
-    var u = base || CFG.syncMapUrl || CFG.mapUrl || '';
+    var u = base || screeningToolUrl();
     if (!u) return '';
     return p.length ? u + '#apn=' + encodeURIComponent(p[0]) : u;
+  }
+  function screeningToolUrl() {
+    return CFG.syncMapUrl || 'https://peterefritz-lab.github.io/sd-site-map/sync/';
+  }
+  function screeningToolBtn(href, cls) {
+    if (!href) return '';
+    return '<a class="' + (cls || 'btn') + '" href="' + esc(href) + '" target="_blank" rel="noopener noreferrer">Screening Tool</a>';
   }
   function gmapsUrl(lat, lng) {
     if (lat == null || lng == null || !isFinite(+lat) || !isFinite(+lng)) return '';
@@ -651,7 +658,7 @@
     var h = '<div class="hd"><div><h1>Site screening</h1><div class="sub">' + activeSites().length + ' sites</div></div>' +
       '<div class="r"><button class="btn" data-act="exportCsv">Export CSV</button><button class="btn pri" data-act="toggleAddSite">+ Add site</button></div></div>';
     h += '<div class="tools">' +
-      toolCard(CFG.syncMapUrl, '&#128506;', 'Screening map (shared notes)', 'Same status, notes, flags and comments as here') +
+      toolCard(CFG.syncMapUrl || screeningToolUrl(), '&#128506;', 'Screening Tool', 'Shared status, notes, flags and comments') +
       toolCard(CFG.mapUrl, '&#128506;', 'San Diego County Site Map', String(CFG.mapUrl || '').replace(/^https:\/\//, '')) +
       toolCard(CFG.reviewMapUrl, '&#128221;', 'Review Map (notes, grading, CSV export)', String(CFG.reviewMapUrl || '').replace(/^https:\/\//, '')) + '</div>';
     if (S.addSite) {
@@ -700,8 +707,8 @@
     h += '<div class="sec"><h3>Map parcels (APNs that link this site to the screening map)</h3><div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">' +
       parcels.map(function (p) { return '<span class="chip">' + esc(p.apn) + ' <button class="x" style="font-size:13px;padding:0 2px" data-act="del" data-t="site_parcels" data-id="' + esc(p.apn) + '" data-label="APN ' + esc(p.apn) + ' from this site">&times;</button></span>'; }).join('') +
       '<input class="txt" style="width:180px;padding:4px 8px" data-addapn="' + esc(s.id) + '" placeholder="+ APN, press Enter"></div>' +
-      '<div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">' + (mapLink(s) ? '<a class="btn sm" target="_blank" rel="noopener noreferrer" href="' + esc(mapLink(s)) + '">Open on screening map &#8599;</a>' : '') +
-      (CFG.reviewMapUrl ? '<a class="btn sm" target="_blank" rel="noopener noreferrer" href="' + esc(mapLink(s, CFG.reviewMapUrl)) + '">Open on review map &#8599;</a>' : '') +
+      '<div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">' + screeningToolBtn(mapLink(s), 'btn sm') +
+      screeningToolBtn(CFG.reviewMapUrl ? mapLink(s, CFG.reviewMapUrl) : '', 'btn sm') +
       (function () { var c = reviewCoordsFor(s); return c ? mapsLinks(c.lat, c.lon, 'btn sm') : ''; })() + '</div></div>';
     h += '<div class="sec"><h3>Files</h3>' + folderRow('sites', s) + '<div style="margin-top:6px">' + filesBlock('site', s.id) + '</div></div>';
     h += '<div class="sec"><h3>Comments</h3>' + commentsBlock('site', s.id) + '</div>';
@@ -735,12 +742,16 @@
   }
 
   // ---------------------------------------------------------------- shell / auth views
+  function productName() { return 'Opperties Platform'; }
+  function brandMark(extraCls, extraStyle) {
+    return '<div class="logo' + (extraCls ? ' ' + extraCls : '') + '"' + (extraStyle ? ' style="' + extraStyle + '"' : '') + '><i>OP</i>' + productName() + '</div>';
+  }
   function vLogin() {
     var msg = S.loginMsg ? '<div class="okmsg">' + esc(S.loginMsg) + '</div>' : '';
     var err = S.loginErr ? '<div class="err">' + esc(S.loginErr) + '</div>' : '';
     if (!configured) err = '<div class="err">This portal is not connected to its database yet. Add the Supabase project URL and anon key in config.js.</div>';
     var dis = configured ? '' : ' disabled';
-    return '<div class="login"><div class="lc"><div class="logo" style="padding:0 0 4px"><i>AB</i>Partnership Portal</div>' +
+    return '<div class="login"><div class="lc">' + brandMark('', 'padding:0 0 4px') +
       '<h1 style="font-size:22px;margin-top:10px">Welcome back</h1><div class="sub">Private workspace. Invite only.</div>' +
             '<div class="fld"><label for="li-email">Email</label><input id="li-email" type="email" autocomplete="username" inputmode="email"></div>' +
       '<div class="fld"><label for="li-pw">Password</label><input id="li-pw" type="password" autocomplete="current-password"></div>' + err + msg +
@@ -749,7 +760,7 @@
       '<div style="margin-top:18px;padding-top:12px;border-top:1px solid var(--line);color:var(--tx3);font-size:12px">Every edit is stamped with who made it and when.</div></div></div>';
   }
   function vSetPassword() {
-    return '<div class="login"><div class="lc"><div class="logo" style="padding:0 0 4px"><i>AB</i>Partnership Portal</div><h1 style="font-size:22px;margin-top:10px">Set your password</h1>' +
+    return '<div class="login"><div class="lc">' + brandMark('', 'padding:0 0 4px') + '<h1 style="font-size:22px;margin-top:10px">Set your password</h1>' +
       '<div class="sub">Signed in as ' + esc(S.session && S.session.user ? S.session.user.email : '') + '. Choose a password of at least 10 characters.</div><div style="height:14px"></div>' +
       '<div class="fld"><label for="np1">New password</label><input id="np1" type="password" autocomplete="new-password"></div>' +
       '<div class="fld"><label for="np2">Repeat password</label><input id="np2" type="password" autocomplete="new-password"></div>' + (S.loginErr ? '<div class="err">' + esc(S.loginErr) + '</div>' : '') +
@@ -772,14 +783,14 @@
     var nav = function (href, label, on, n) { return '<a href="' + href + '" class="' + (on ? 'on' : '') + '">' + esc(label) + (n != null ? '<span class="n">' + n + '</span>' : '') + '</a>'; };
     var openT = liveTodos().filter(function (t) { return !t.done; }).length;
     var openP = liveTodos().filter(function (t) { return isPartnershipTodo(t) && !t.done; }).length;
-    var side = '<aside class="side"><div class="logo"><i>AB</i>Partnership Portal</div><nav class="nav"><small>Workspace</small>' +
+    var side = '<aside class="side">' + brandMark() + '<nav class="nav"><small>Workspace</small>' +
       nav('#/', 'Dashboard', r.v === 'dash') + nav('#/partnership', 'Partnership', r.v === 'partnership', openP) + nav('#/todos', 'To-dos', r.v === 'todos', openT) + nav('#/templates', 'Templates', r.v === 'templates') + nav('#/activity', 'Activity log', r.v === 'activity') +
       '<small>Deals</small>' + deals.map(function (d) { return nav('#/deal/' + encodeURIComponent(d.slug), d.name, r.v === 'deal' && r.slug === d.slug); }).join('') +
       '<button class="add" data-act="addDeal">+ Add deal</button><small>Screening</small>' + (S.rvOn ? nav('#/sites', 'Sites', r.v === 'sites' || r.v === 'review' || r.v === 'screening', (S.rvLoaded ? S.review_sites.length : null)) : nav('#/screening', 'Site screening', r.v === 'screening', activeSites().length)) + '</nav>' +
       '<div class="me">' + av(S.me.display_name) + '<div><div class="t">' + esc(S.me.full_name || S.me.display_name) + '</div><div class="s"><button data-act="signOut">Sign out</button></div></div></div></aside>';
     var tab = function (href, ic, label, on) { return '<a href="' + href + '" class="' + (on ? 'on' : '') + '"><i>' + ic + '</i>' + label + '</a>'; };
     var tabbar = '<nav class="tabbar">' + tab('#/', '&#8962;', 'Home', r.v === 'dash') + tab('#/todos', '&#9745;', 'To-dos', r.v === 'todos') + tab('#/templates', '&#128196;', 'Templates', r.v === 'templates') + tab('#/deals', '&#9776;', 'Deals', r.v === 'deals' || r.v === 'deal') + tab('#/partnership', '&#128188;', 'Partnership', r.v === 'partnership') + (S.rvOn ? tab('#/sites', '&#9873;', 'Sites', r.v === 'sites' || r.v === 'review' || r.v === 'screening') : tab('#/screening', '&#9873;', 'Screening', r.v === 'screening')) + tab('#/activity', '&#128172;', 'Activity', r.v === 'activity') + '</nav>';
-    return '<div class="app">' + side + '<div class="main"><div class="top"><input class="search" data-gsearch placeholder="Search sites, APN, notes (Enter)" value=""><div class="pres" id="pres">' + statusHtml() + '</div></div>' +
+    return '<div class="app">' + side + '<div class="main"><div class="top">' + brandMark('top-brand') + '<input class="search" data-gsearch placeholder="Search sites, APN, notes (Enter)" value=""><div class="pres" id="pres">' + statusHtml() + '</div></div>' +
       '<div class="page' + (r.v === 'screening' || r.v === 'review' || r.v === 'sites' || r.v === 'deal' || r.v === 'templates' ? ' wide' : '') + '">' + body + '</div></div>' + tabbar + '</div>';
   }
 
@@ -795,7 +806,7 @@
     if (!sb || !S.session) html = vLogin();
     else if (S.needPassword) html = vSetPassword();
     else if (S.notMember) html = vNotMember();
-    else if (!S.loaded) html = '<div class="boot">Loading portal...</div>';
+    else if (!S.loaded) html = '<div class="boot">Loading ' + productName() + '...</div>';
     else {
       var r = route(), body;
       if (r.v === 'deal') body = vDeal(r.slug);
@@ -810,6 +821,7 @@
       else body = vDash();
       html = shell(body, r);
     }
+    document.title = productName();
     root.innerHTML = html;
     var dr2 = document.getElementById('drawer'); if (dr2 && drScroll) dr2.scrollTop = drScroll;
     root.querySelectorAll('textarea.inl').forEach(grow);
@@ -1138,7 +1150,7 @@
         '<div class="rvline rvpart">' + rvGradedLine(s) + '</div></div>' +
       '<div class="rvside">' + rvStatusSel(s) + (s.deal_id ? '<span class="chip acc">In deals</span>' : '') +
         '<div class="rvlinks"><a class="btn sm" href="' + href + '">Open' + (nc ? ' &middot; &#128172; ' + nc : '') + (s.grade_note ? ' &middot; &#9998;' : '') + '</a>' +
-        (mu ? '<a class="btn sm" href="' + esc(mu) + '" target="_blank" rel="noopener noreferrer">Map</a>' : '') +
+        screeningToolBtn(mu, 'btn sm') +
         mapsLinks(s.lat, s.lon, 'btn sm', true) + '</div></div>' +
       '</div>';
   }
@@ -1249,7 +1261,7 @@
     h += '<div class="hd" style="margin-bottom:10px"><div style="min-width:0"><div class="muted small">Rank ' + esc(s.review_rank) + (s.qc_rank ? ' &middot; QC top-100 #' + esc(s.qc_rank) : '') + ' &middot; Site ' + esc(s.site_key) + '</div>' +
       '<h1>' + esc(rvTitle(s)) + '</h1><div class="sub">' + esc(rvCity(s)) + (s.community && s.community.toLowerCase() !== String(s.jurisdiction || '').toLowerCase() ? ' &middot; ' + esc(s.community.charAt(0) + s.community.slice(1).toLowerCase()) : '') + '</div>' +
       '<div class="rvchips" style="margin-top:6px">' + rvChips(s) + '</div></div>' +
-      '<div class="r">' + (mu ? '<a class="btn" href="' + esc(mu) + '" target="_blank" rel="noopener noreferrer">Open on map &#8599;</a>' : '') + mapsLinks(s.lat, s.lon, 'btn') + '</div></div>';
+      '<div class="r">' + screeningToolBtn(mu, 'btn') + mapsLinks(s.lat, s.lon, 'btn') + '</div></div>';
     h += '<div class="grid g2 rvdetail"><div class="stack">';
     // key facts
     h += '<div class="card o1"><div class="rvkf">' + [['Acres', Number(s.acres).toFixed(2)], ['Est. units', s.est_units == null ? '?' : s.est_units], ['Zone', s.zones || ''], ['Potential', s.potential || ''], ['Screen', s.tool_status || ''], ['Parcels', (s.apns || []).length]].map(function (x) {
@@ -1792,7 +1804,8 @@
     if (routeObj && routeObj.key) return stDetail(routeObj);
     var st = stStats(), f = S.stf, nFilt = stFilterCount();
     var h = '<div class="stpage' + (S.stFiltersOpen ? ' st-filters-open' : '') + '"><div class="hd sthd"><div><h1>Sites <span class="stpill" title="Only you can see Sites. Brad still has Site Screening and the shared map for the existing list. Nothing is emailed.">Preview, only you</span></h1>' +
-      '<div class="sub">' + st.total.toLocaleString() + ' sites · A ' + st.by.A + ' · B ' + st.by.B + ' · C ' + st.by.C + ' · D ' + (st.by.D || 0) + ' · Pass ' + st.by.Pass + '</div></div></div>' +
+      '<div class="sub">' + st.total.toLocaleString() + ' sites · A ' + st.by.A + ' · B ' + st.by.B + ' · C ' + st.by.C + ' · D ' + (st.by.D || 0) + ' · Pass ' + st.by.Pass + '</div></div>' +
+      '<div class="r">' + screeningToolBtn(screeningToolUrl(), 'btn pri st-mapbtn') + '</div></div>' +
       '<div class="card stcard" style="padding:0;overflow:hidden"><div class="toolbar rvtool sttool">' +
       '<input class="search" data-stf="q" placeholder="Search APN, address, site ID, notes" value="' + esc(f.q) + '" inputmode="search">' +
       '<div class="seg rvview stviews">' + [['', 'All'], ['ungraded', 'Not graded (' + (st.total - st.graded) + ')'], ['ab', 'A or B (' + (st.by.A + st.by.B) + ')'], ['pursue', 'Pursue and up'], ['screening', 'On Site Screening']].map(function (v) {
@@ -1821,7 +1834,7 @@
     var h = '<div class="hd"><div style="flex:1;min-width:220px"><div class="muted small"><a href="#/sites">Sites</a> &rsaquo;</div><h1>' + esc(m.title) + '</h1>' +
       '<div class="sub">' + esc(m.city) + (m.acres != null && m.acres !== '' ? ' · ' + Number(m.acres).toFixed(2) + ' ac' : '') + (m.units != null ? ' · ' + m.units + ' units' : '') +
       (r ? ' · ' + esc(r.site_key) : '') + (p && !r ? ' · ' + esc(p.code) : '') + '</div></div>' +
-      '<div class="r">' + (mu ? '<a class="btn" href="' + esc(mu) + '" target="_blank" rel="noopener noreferrer">Open on map</a>' : '') +
+      '<div class="r">' + screeningToolBtn(mu, 'btn') +
       (c ? mapsLinks(c.lat, c.lon, 'btn') : '') + '</div></div>';
     h += '<div class="rvdetail grid g2"><div class="stack">';
     h += '<div class="card o1"><div class="ch"><h2>Summary</h2></div>' +
@@ -1988,7 +2001,7 @@
   var DD_STATUS = ['Not started', 'In progress', 'Done', 'Issue', 'N/A'];
   var DD_RISK = ['Low', 'Med', 'High'];
   var DD_TID = 'c1c10000-0000-4000-8000-000000000001';
-  var DD_CATS = ['Title & Survey', 'Zoning & AB 1751 entitlement path', 'Environmental & Habitat', 'Geotech & Soils', 'Grading & Drainage / Stormwater', 'Utilities & will-serves', 'Access & Traffic', 'Fees & Exactions', 'Market & Comps / Builder exit', 'Legal & Court', 'Financing & Capital', 'Closing'];
+  var DD_CATS = ['Title & Survey', 'Zoning / Entitlement', 'Environment', 'Geotech', 'Grading / Drainage', 'Utilities', 'Access / Traffic', 'Fees', 'Market / Exit', 'Legal / Court', 'Financing', 'Closing'];
   S.ddf = S.ddf || { q: '', category: '', status: '', owner: '', flaggedOnly: false, overdue: false, group: true, sort: 'sort', hideDone: false };
   if (S.ddf.group == null) S.ddf.group = true;
   S.ddClosed = S.ddClosed || {};
@@ -2024,9 +2037,6 @@
     var list = ddOwnerList(), opts = list.slice();
     if (val && opts.indexOf(val) < 0) opts.unshift(val);
     return '<input class="inl ddowner" list="dd-owners" ' + attrs(table, id, 'owner') + ' value="' + esc(val || '') + '" placeholder="Owner">';
-  }
-  function ddCommentsOf(id) {
-    return S.comments.filter(function (c) { return c.entity_type === 'dd_item' && c.entity_id === id && !c.deleted_at; });
   }
   function ddUpdated(it) {
     if (!it.updated_at && !it.updated_by) return '<span class="muted small"></span>';
@@ -2122,27 +2132,17 @@
     return '<div class="dd-doc">' + inl(table, it.id, 'doc_url', it.doc_url, { ph: 'https://', type: 'url', cls: 'dd-docin' }) +
       (url ? '<a class="small" href="' + esc(url) + '" target="_blank" rel="noopener">Open</a>' : '') + '</div>';
   }
-  function ddCommentsCell(it, isDeal) {
-    if (!isDeal) return '<span class="muted small"> </span>';
-    var n = ddCommentsOf(it.id).length, open = S.ddOpen === it.id;
-    return '<button type="button" class="btn sm dd-com' + (open ? ' on' : '') + '" data-dd="toggle" data-id="' + esc(it.id) + '">' +
-      (n ? n + ' comment' + (n === 1 ? '' : 's') : 'Comment') + '</button>';
-  }
-  function ddThread(it, isDeal) {
-    if (!isDeal || S.ddOpen !== it.id) return '';
-    return '<div class="dd-thread" data-ddid="' + esc(it.id) + '"><div class="field"><span>Comments</span>' + commentsBlock('dd_item', it.id) + '</div></div>';
+  function ddCommentsCell(table, it) {
+    return inl(table, it.id, 'notes', it.notes, { multi: 1, ph: 'Comments', cls: 'dd-cellta' });
   }
   function ddRowActs(table, it, isDeal) {
-    var h = '';
-    if (isDeal) h += '<button type="button" class="btn sm link" data-dd="push" data-id="' + esc(it.id) + '">Push to template</button>';
-    h += delBtn(table, it.id, isDeal ? 'this checklist item' : 'this template item');
-    return '<div class="dd-acts">' + h + '</div>';
+    return '<div class="dd-acts">' + delBtn(table, it.id, isDeal ? 'this checklist item' : 'this template item') + '</div>';
   }
 
   function ddItemCells(table, it, isDeal) {
     var overdue = ddOverdue(it);
     return '<td class="dd-col-cat">' + ddCatSel(table, it) + '</td>' +
-      '<td class="dd-col-item">' + inl(table, it.id, 'title', it.title, { req: 1, b: 1, cls: 'dd-title' }) + ddRowActs(table, it, isDeal) + '</td>' +
+      '<td class="dd-col-item">' + inl(table, it.id, 'title', it.title, { req: 1, b: 1, multi: 1, cls: 'dd-title' }) + ddRowActs(table, it, isDeal) + '</td>' +
       '<td>' + ddOwnerIn(table, it.id, it.owner) + '</td>' +
       '<td class="' + (overdue ? 'dd-overdue' : '') + '">' + dateIn(table, it.id, 'due_date', it.due_date) + '</td>' +
       '<td>' + pill(table, it.id, 'status', it.status || 'Not started', DD_STATUS) + '</td>' +
@@ -2151,7 +2151,7 @@
       '<td class="dd-col-text">' + inl(table, it.id, 'issue', it.issue, { multi: 1, ph: 'Issue or finding', cls: 'dd-cellta' }) + '</td>' +
       '<td class="dd-col-text">' + inl(table, it.id, 'solution', it.solution, { multi: 1, ph: 'Proposed solution', cls: 'dd-cellta' }) + '</td>' +
       '<td class="dd-col-text">' + inl(table, it.id, 'next_step', it.next_step, { multi: 1, ph: 'Next step', cls: 'dd-cellta' }) + '</td>' +
-      '<td class="dd-col-com">' + ddCommentsCell(it, isDeal) + '</td>' +
+      '<td class="dd-col-com">' + ddCommentsCell(table, it) + '</td>' +
       '<td class="dd-col-doc">' + ddDoc(table, it) + '</td>' +
       '<td class="dd-col-upd">' + ddUpdated(it) + '</td>';
   }
@@ -2160,18 +2160,18 @@
     var overdue = ddOverdue(it);
     return '<article class="dd-card' + (ddFlag(it) ? ' flag' : '') + (S.ddOpen === it.id ? ' open' : '') + '" data-ddid="' + esc(it.id) + '">' +
       '<div class="dd-card-top">' + ddCatSel(table, it) + ddFlagBtn(table, it) + '</div>' +
-      '<div class="dd-card-title">' + inl(table, it.id, 'title', it.title, { req: 1, b: 1, cls: 'dd-title' }) + '</div>' +
+      '<div class="dd-card-title">' + inl(table, it.id, 'title', it.title, { req: 1, b: 1, multi: 1, cls: 'dd-title' }) + '</div>' +
       '<div class="dd-card-meta">' +
         '<label>Owner' + ddOwnerIn(table, it.id, it.owner) + '</label>' +
         '<label class="' + (overdue ? 'dd-overdue' : '') + '">Due' + dateIn(table, it.id, 'due_date', it.due_date) + '</label>' +
         '<label>Status' + pill(table, it.id, 'status', it.status || 'Not started', DD_STATUS) + '</label>' +
         '<label>Risk' + pill(table, it.id, 'risk', it.risk, DD_RISK, 'Risk') + '</label>' +
       '</div>' +
-      '<label class="dd-card-field">Issue / finding' + inl(table, it.id, 'issue', it.issue, { multi: 1, ph: 'What is the issue or finding?' }) + '</label>' +
+      '<label class="dd-card-field">Issue / finding' + inl(table, it.id, 'issue', it.issue, { multi: 1, ph: 'Issue or finding' }) + '</label>' +
       '<label class="dd-card-field">Proposed solution' + inl(table, it.id, 'solution', it.solution, { multi: 1, ph: 'Proposed solution' }) + '</label>' +
       '<label class="dd-card-field">Next step' + inl(table, it.id, 'next_step', it.next_step, { multi: 1, ph: 'Next step' }) + '</label>' +
-      '<div class="dd-card-foot">' + ddDoc(table, it) + ddUpdated(it) + ddCommentsCell(it, isDeal) + ddRowActs(table, it, isDeal) + '</div>' +
-      ddThread(it, isDeal) +
+      '<label class="dd-card-field">Comments' + ddCommentsCell(table, it) + '</label>' +
+      '<div class="dd-card-foot">' + ddDoc(table, it) + ddUpdated(it) + ddRowActs(table, it, isDeal) + '</div>' +
       '</article>';
   }
 
@@ -2220,9 +2220,6 @@
       g.items.forEach(function (it) {
         rows += '<tr class="dd-row' + (ddFlag(it) ? ' flag' : '') + (ddOverdue(it) ? ' overdue' : '') + (S.ddOpen === it.id ? ' open' : '') + '" data-ddid="' + esc(it.id) + '">' +
           ddItemCells(table, it, isDeal) + '</tr>';
-        if (isDeal && S.ddOpen === it.id) {
-          rows += '<tr class="dd-threadrow"><td colspan="13">' + ddThread(it, isDeal) + '</td></tr>';
-        }
       });
       return rows;
     }).join('');
@@ -2253,6 +2250,7 @@
       body.innerHTML = ddGrid(items, 'dd_template_items', false);
     }
     if (typeof bindWideTables === 'function') bindWideTables();
+    if (typeof grow === 'function') document.querySelectorAll('#dd-body textarea.inl, .dd-cards textarea.inl').forEach(grow);
   }
 
   function ddDealSection(d) {
@@ -2344,7 +2342,7 @@
     var sibs = S.dd_items.filter(function (i) { return i.checklist_id === clid && i.category === cat; });
     var sort = sibs.reduce(function (m, i) { return Math.max(m, i.sort || 0); }, ddCatRank(cat) * 1000) + 10;
     var row = await insert('dd_items', { checklist_id: clid, category: cat, title: title, status: 'Not started', sort: sort }, true);
-    if (row) { if (titleEl) titleEl.value = ''; S.ddOpen = row.id; render(); toast('Item added. Push it to the master template when you want it on future deals.'); }
+    if (row) { if (titleEl) titleEl.value = ''; render(); toast('Item added'); }
   }
 
   async function ddAddTmplItem(tid) {
@@ -2355,23 +2353,6 @@
     var sort = sibs.reduce(function (m, i) { return Math.max(m, i.sort || 0); }, ddCatRank(cat) * 1000) + 10;
     var row = await insert('dd_template_items', { template_id: tid, category: cat, title: title, sort: sort }, true);
     if (row) { if (titleEl) titleEl.value = ''; render(); toast('Added to the master template'); }
-  }
-
-  async function ddPush(id) {
-    var it = S.dd_items.find(function (x) { return x.id === id; }); if (!it) return;
-    var cl = S.dd_checklists.find(function (c) { return c.id === it.checklist_id; });
-    var tid = (cl && cl.template_id) || (ddMaster() && ddMaster().id);
-    if (!tid) { toast('No master template to push to', true); return; }
-    var exists = S.dd_template_items.some(function (x) {
-      return x.template_id === tid && x.category === it.category && String(x.title).toLowerCase() === String(it.title).toLowerCase();
-    });
-    if (exists) { toast('Already on the master template'); return; }
-    var sibs = S.dd_template_items.filter(function (x) { return x.template_id === tid && x.category === it.category; });
-    var sort = sibs.reduce(function (m, i) { return Math.max(m, i.sort || 0); }, ddCatRank(it.category) * 1000) + 10;
-    var row = await insert('dd_template_items', Object.assign({ template_id: tid, category: it.category, title: it.title, sort: sort }, ddTmplFields(it)), true);
-    if (!row) return;
-    if (!it.template_item_id) await save('dd_items', it.id, { template_item_id: row.id });
-    toast('Added to the master template');
   }
 
   async function ddPullMissing(clid) {
@@ -2396,12 +2377,10 @@
     var b = e.target.closest && e.target.closest('[data-dd]'); if (!b) return;
     var a = b.getAttribute('data-dd');
     if (a === 'start') { ddStart(b.getAttribute('data-deal'), b.getAttribute('data-tid')); }
-    else if (a === 'toggle') { S.ddOpen = S.ddOpen === b.getAttribute('data-id') ? null : b.getAttribute('data-id'); render(); }
     else if (a === 'open') { S.ddOpen = b.getAttribute('data-id'); render(); setTimeout(function () { var el = document.querySelector('[data-ddid="' + b.getAttribute('data-id') + '"]'); if (el) el.scrollIntoView({ block: 'center' }); }, 50); }
     else if (a === 'sec') { var cat = b.getAttribute('data-cat'); S.ddClosed[cat] = !S.ddClosed[cat]; ddRefreshDealBody(); }
     else if (a === 'add') { ddAddDealItem(b.getAttribute('data-clid')); }
     else if (a === 'addTmpl') { ddAddTmplItem(b.getAttribute('data-tid')); }
-    else if (a === 'push') { ddPush(b.getAttribute('data-id')); }
     else if (a === 'pull') { ddPullMissing(b.getAttribute('data-clid')); }
     else if (a === 'flag') {
       var id = b.getAttribute('data-id'), table = b.getAttribute('data-t') || 'dd_items';
