@@ -184,7 +184,7 @@ table.t tr.flagged td{background:#fffaf0}
   .top .search{order:3;max-width:none;flex-basis:100%}
   .page{padding:14px 14px 90px}
   .tabbar{display:flex;position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--line);justify-content:space-around;padding:6px 0 calc(8px + env(safe-area-inset-bottom));z-index:30}
-  .tabbar a{display:flex;flex-direction:column;align-items:center;font-size:10.5px;color:var(--tx3);gap:1px;font-weight:600;padding:2px 8px}
+  .tabbar a{display:flex;flex-direction:column;align-items:center;font-size:10px;color:var(--tx3);gap:1px;font-weight:600;padding:2px 4px;min-width:0;flex:1}
   .tabbar a.on{color:var(--acc)}.tabbar a i{font-style:normal;font-size:18px;line-height:1.2}
   .two{grid-template-columns:1fr}
   .kv{grid-template-columns:minmax(0,1fr) auto}

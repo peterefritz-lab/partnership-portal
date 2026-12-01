@@ -17,7 +17,7 @@
   }
 
   // ---------------------------------------------------------------- constants
-  var TABLES = ['members', 'deals', 'deal_terms', 'milestones', 'key_dates', 'todos', 'sites', 'site_parcels', 'comments', 'files'];
+  var TABLES = ['members', 'deals', 'deal_terms', 'milestones', 'key_dates', 'todos', 'sites', 'site_parcels', 'comments', 'files', 'partnership'];
   var KEY = { site_parcels: 'apn', members: 'email' };
   var DEAL_STATUS = ['Prospect', 'LOI drafted', 'LOI submitted', 'PSA negotiation', 'Feasibility', 'Closing', 'Closed', 'Dead'];
   var SITE_STATUS = ['New', 'Reviewing', 'Owner contacted', 'In talks', 'Pursue', 'Pass'];
@@ -38,16 +38,16 @@
     status: 'status', priority: 'priority', owner: 'owner', notes: 'notes', contact: 'contact', title: 'title', name: 'name',
     due_date: 'due date', due_label: 'timing', done: 'done', flagged: 'flag', flag_note: 'flag note', grade: 'grade',
     category: 'category', label: 'label', value: 'value', detail: 'detail', date: 'date', kind: 'type', time_label: 'time',
-    summary: 'summary', location: 'location', storage_url: 'folder link', url: 'link', body: 'comment', est_units: 'est. units',
+    summary: 'summary', location: 'location', storage_url: 'folder link', sharepoint_folder_url: "Brad's SharePoint folder", url: 'link', body: 'comment', est_units: 'est. units',
     acres: 'acres', zone: 'zone', jurisdiction: 'jurisdiction', apn_text: 'APNs', price_signal: 'price signal', assessed: 'assessed value',
     archived_at: 'archive', deleted_at: 'deleted', code: 'site id', county: 'county', area: 'area', deal_id: 'deal', rank: 'rank', sort: 'order'
   };
-  var LONG_FIELDS = ['notes', 'summary', 'body', 'detail', 'value', 'contact', 'flag_note', 'price_signal', 'assessed', 'apn_text', 'location', 'storage_url', 'url'];
+  var LONG_FIELDS = ['notes', 'summary', 'body', 'detail', 'value', 'contact', 'flag_note', 'price_signal', 'assessed', 'apn_text', 'location', 'storage_url', 'sharepoint_folder_url', 'url'];
 
   // ---------------------------------------------------------------- state
   var S = {
     session: null, me: null, loaded: false, loading: false, notMember: false, needPassword: false,
-    members: [], deals: [], deal_terms: [], milestones: [], key_dates: [], todos: [], sites: [], site_parcels: [], comments: [], files: [], activity: [],
+    members: [], deals: [], deal_terms: [], milestones: [], key_dates: [], todos: [], sites: [], site_parcels: [], comments: [], files: [], partnership: [], activity: [],
     online: {}, live: false, saving: 0, lastLoad: 0,
     ownerFilter: 'All', actFilter: 'All', todoShowDone: false,
     f: { q: '', status: '', priority: '', owner: '', cat: '', flagged: false },
@@ -269,6 +269,7 @@
       case 'deal': return { v: 'deal', slug: p[1] };
       case 'deals': return { v: 'deals' };
       case 'todos': return { v: 'todos' };
+      case 'partnership': return { v: 'partnership' };
       case 'screening': return { v: 'screening', code: p[1] || null };
       case 'activity': return { v: 'activity' };
       case 'review': return { v: 'review', key: p[1] || null };
@@ -279,13 +280,21 @@
     var r = route();
     if (r.v === 'deal') { var d = S.deals.find(function (x) { return x.slug === r.slug; }); return d ? d.name : 'a deal'; }
     if (r.v === 'screening' || r.v === 'review') return r.code ? 'site ' + r.code : 'Screening';
-    return { dash: 'Dashboard', deals: 'Deals', todos: 'To-dos', activity: 'Activity' }[r.v] || 'the portal';
+    return { dash: 'Dashboard', deals: 'Deals', todos: 'To-dos', partnership: 'Partnership', activity: 'Activity' }[r.v] || 'the portal';
+  }
+  function partnershipId() {
+    return (S.partnership[0] && S.partnership[0].id) || 'c0c00000-0000-4000-8000-000000000001';
+  }
+  function isPartnershipTodo(t) {
+    return !t.deal_id && (!t.area || t.area === 'Partnership');
   }
 
   // ---------------------------------------------------------------- components
   function todoRow(t) {
     var deal = t.deal_id ? dealById(t.deal_id) : null;
-    var area = deal ? '<a class="chip" href="#/deal/' + esc(deal.slug) + '">' + esc(deal.name) + '</a>' : (t.area ? '<span class="chip">' + esc(t.area) + '</span>' : '');
+    var area = deal ? '<a class="chip" href="#/deal/' + esc(deal.slug) + '">' + esc(deal.name) + '</a>'
+      : (isPartnershipTodo(t) ? '<a class="chip" href="#/partnership">Partnership</a>'
+        : (t.area ? '<span class="chip">' + esc(t.area) + '</span>' : ''));
     return '<div class="todo' + (t.done ? ' done' : '') + '">' + chk('todos', t.id, 'done', t.done) +
       '<div class="tt">' + inl('todos', t.id, 'title', t.title, { req: 1, multi: 1 }) +
       '<div class="m">' + pill('todos', t.id, 'priority', t.priority, PRIORITY, 'Priority') +
@@ -329,12 +338,14 @@
   function activityLink(a) {
     if (a.parent_type === 'deal') { var d = dealById(a.parent_id); return d ? '#/deal/' + d.slug : ''; }
     if (a.parent_type === 'site') { var s = siteById(a.parent_id); return s ? '#/screening/' + encodeURIComponent(s.code) : ''; }
+    if (a.parent_type === 'partnership') return '#/partnership';
     if (a.entity_type === 'todo') return '#/todos';
     return '';
   }
   function whereLabel(a) {
     if (a.parent_type === 'deal') { var d = dealById(a.parent_id); return d ? d.name : 'Deal'; }
     if (a.parent_type === 'site') { var s = siteById(a.parent_id); return s ? 'Screening ' + s.code : 'Screening'; }
+    if (a.parent_type === 'partnership') return 'Partnership';
     if (a.entity_type === 'todo') return 'To-dos';
     return 'Portal';
   }
@@ -375,9 +386,17 @@
   }
   function folderRow(t, row) {
     var u = safeUrl(row.storage_url);
-    return '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><div style="flex:1;min-width:200px"><label class="field"><span>Folder link (Drive or SharePoint)</span>' +
+    var driveLabel = t === 'deals' ? "Peter's Google Drive folder" : 'Folder link (Drive or SharePoint)';
+    var h = '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><div style="flex:1;min-width:200px"><label class="field"><span>' + driveLabel + '</span>' +
       inl(t, row.id, 'storage_url', row.storage_url, { ph: 'Paste a https:// folder link', type: 'url' }) + '</label></div>' +
       (u ? '<a class="btn" href="' + esc(u) + '" target="_blank" rel="noopener noreferrer">Open folder &#8599;</a>' : '') + '</div>';
+    if (t === 'deals') {
+      var su = safeUrl(row.sharepoint_folder_url);
+      h += '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px"><div style="flex:1;min-width:200px"><label class="field"><span>Brad\'s SharePoint folder</span>' +
+        inl('deals', row.id, 'sharepoint_folder_url', row.sharepoint_folder_url, { ph: 'Paste a https:// SharePoint folder link', type: 'url' }) + '</label></div>' +
+        (su ? '<a class="btn" href="' + esc(su) + '" target="_blank" rel="noopener noreferrer">Open folder &#8599;</a>' : '') + '</div>';
+    }
+    return h;
   }
 
   // ---------------------------------------------------------------- views
@@ -412,14 +431,14 @@
           pill('key_dates', k.id, 'kind', k.kind, DATE_KINDS, 'Type') + delBtn('key_dates', k.id, 'this date') + '</div>';
       }).join('') + '</div>';
     h += '<div class="card"><div class="ch"><h2>Top to-dos</h2><div class="r">' + ownerSeg() + '<a class="btn link" href="#/todos">All to-dos</a></div></div>' +
-      td.map(todoRow).join('') + todoAdd(null, '') + '</div>';
+      td.map(todoRow).join('') + todoAdd(null, 'Partnership') + '</div>';
     h += '</div><div class="stack">';
     if (mentions.length) {
       h += '<div class="card"><div class="ch"><h2>Mentions for you' + (unread ? ' <span class="chip" style="background:var(--accbg);color:var(--acc)">' + unread + ' new</span>' : '') + '</h2><div class="r">' + (unread ? '<button class="btn link" data-act="mentionsRead">Mark read</button>' : '') + '</div></div><div class="feed">' +
         mentions.slice(0, 6).map(function (c) {
           var dl = c.entity_type === 'deal' ? dealById(c.entity_id) : null, st = c.entity_type === 'site' ? siteById(c.entity_id) : null;
-          var href = dl ? '#/deal/' + dl.slug : st ? '#/screening/' + encodeURIComponent(st.code) : '';
-          var where = dl ? dl.name : st ? 'Site ' + st.code : 'Portal';
+          var href = dl ? '#/deal/' + dl.slug : st ? '#/screening/' + encodeURIComponent(st.code) : (c.entity_type === 'partnership' ? '#/partnership' : '');
+          var where = dl ? dl.name : st ? 'Site ' + st.code : (c.entity_type === 'partnership' ? 'Partnership' : 'Portal');
           return '<div class="fi">' + av(c.author, 'sm') + '<div style="flex:1;min-width:0"><div class="tx"><b>' + esc(c.author) + '</b>: ' + mentionHtml(c.body) + '</div><div class="ts">' + esc(ago(c.created_at)) + ' · <a href="' + href + '">' + esc(where) + '</a></div></div></div>';
         }).join('') + '</div></div>';
     }
@@ -432,8 +451,6 @@
         return '<div style="display:flex;gap:10px;padding:7px 0;border-top:1px solid var(--line2)">' + av(s.flagged_by, 'sm') + '<div style="flex:1;min-width:0"><a href="#/screening/' + encodeURIComponent(s.code) + '"><b>' + esc(s.code) + '</b> ' + esc(s.jurisdiction || '') + '</a><div class="muted small">' + esc(s.flag_note || 'Look at this site') + ' · ' + esc(s.flagged_by || '') + ', ' + esc(ago(s.flagged_at)) + '</div></div></div>';
       }).join('') + '</div>';
     }
-    h += '<div class="card"><div class="ch"><h2>Recent activity</h2><div class="r"><span class="edtag"><span class="dot' + (S.live ? '' : ' off') + '"></span>' + (S.live ? 'Live' : 'Connecting') + '</span></div></div>' + feed(S.activity.slice(0, 12)) +
-      '<div style="margin-top:6px"><a class="btn link" href="#/activity">Full activity log &rarr;</a></div></div>';
     h += '</div></div>';
     return h;
   }
@@ -441,9 +458,29 @@
   function vTodos() {
     var list = sortTodos(S.todos.filter(function (t) { return ownerMatch(t.owner) && (S.todoShowDone || !t.done); }));
     var doneN = S.todos.filter(function (t) { return t.done; }).length;
-    return '<div class="hd"><div><h1>To-dos</h1><div class="sub">All deals and partnership items</div></div></div>' +
+    return '<div class="hd"><div><h1>To-dos</h1><div class="sub">All deals and <a href="#/partnership">Partnership</a> items</div></div></div>' +
       '<div class="card"><div class="ch">' + ownerSeg() + '<div class="r"><label class="small muted" style="display:flex;gap:6px;align-items:center"><input type="checkbox" data-act="toggleDone"' + (S.todoShowDone ? ' checked' : '') + '> Show done (' + doneN + ')</label></div></div>' +
       list.map(todoRow).join('') + todoAdd(null, 'Partnership') + '</div>';
+  }
+
+  function vPartnership() {
+    var id = partnershipId(), row = S.partnership[0] || { id: id, notes: '' };
+    var td = sortTodos(S.todos.filter(function (t) { return isPartnershipTodo(t) && ownerMatch(t.owner) && (S.todoShowDone || !t.done); }));
+    var act = S.activity.filter(function (a) { return a.parent_type === 'partnership'; }).slice(0, 20);
+    var files = S.files.filter(function (f) { return f.entity_type === 'partnership' && f.entity_id === id; });
+    var h = '<div class="hd"><div><h1>Partnership</h1><div class="sub">Corporate-level items for both of you, not tied to one deal</div></div></div>';
+    h += '<div class="grid g2"><div class="stack">';
+    h += '<div class="card"><div class="ch"><h2>To-dos</h2><div class="r">' + ownerSeg() + '<label class="small muted" style="display:flex;gap:6px;align-items:center"><input type="checkbox" data-act="toggleDone"' + (S.todoShowDone ? ' checked' : '') + '> Show done</label></div></div>' +
+      td.map(todoRow).join('') + todoAdd(null, 'Partnership') + '</div>';
+    h += '</div><div class="stack">';
+    h += '<div class="card"><div class="ch"><h2>Notes</h2><div class="r">' + edtag(row) + '</div></div>' + inl('partnership', row.id, 'notes', row.notes, { multi: 1, ph: 'Shared notes for the partnership', style: 'min-height:120px' }) + '</div>';
+    h += '<div class="card"><div class="ch"><h2>Comments</h2></div>' + commentsBlock('partnership', id) + '</div>';
+    h += '<div class="card"><div class="ch"><h2>Files (links)</h2></div>';
+    if (!files.length) h += '<p class="muted small" style="margin:0 0 8px">No partnership links yet. Paste a Drive or SharePoint link here, such as a co-GP NDA or term sheet. None are stored on the portal today.</p>';
+    h += filesBlock('partnership', id) + '</div>';
+    if (act.length) h += '<div class="card"><div class="ch"><h2>Partnership activity</h2></div>' + feed(act) + '</div>';
+    h += '</div></div>';
+    return h;
   }
 
   function vDeals() {
@@ -653,13 +690,14 @@
     var deals = activeDeals();
     var nav = function (href, label, on, n) { return '<a href="' + href + '" class="' + (on ? 'on' : '') + '">' + esc(label) + (n != null ? '<span class="n">' + n + '</span>' : '') + '</a>'; };
     var openT = S.todos.filter(function (t) { return !t.done; }).length;
+    var openP = S.todos.filter(function (t) { return isPartnershipTodo(t) && !t.done; }).length;
     var side = '<aside class="side"><div class="logo"><i>AB</i>Partnership Portal</div><nav class="nav"><small>Workspace</small>' +
-      nav('#/', 'Dashboard', r.v === 'dash') + nav('#/todos', 'To-dos', r.v === 'todos', openT) + nav('#/activity', 'Activity log', r.v === 'activity') +
+      nav('#/', 'Dashboard', r.v === 'dash') + nav('#/partnership', 'Partnership', r.v === 'partnership', openP) + nav('#/todos', 'To-dos', r.v === 'todos', openT) + nav('#/activity', 'Activity log', r.v === 'activity') +
       '<small>Deals</small>' + deals.map(function (d) { return nav('#/deal/' + encodeURIComponent(d.slug), d.name, r.v === 'deal' && r.slug === d.slug); }).join('') +
       '<button class="add" data-act="addDeal">+ Add deal</button><small>Screening</small>' + nav('#/screening', 'Site screening', r.v === 'screening', activeSites().length) + (S.rvOn ? nav('#/review', 'Site review (preview)', r.v === 'review', S.rvLoaded ? S.review_sites.length : null) : '') + '</nav>' +
       '<div class="me">' + av(S.me.display_name) + '<div><div class="t">' + esc(S.me.full_name || S.me.display_name) + '</div><div class="s"><button data-act="signOut">Sign out</button></div></div></div></aside>';
     var tab = function (href, ic, label, on) { return '<a href="' + href + '" class="' + (on ? 'on' : '') + '"><i>' + ic + '</i>' + label + '</a>'; };
-    var tabbar = '<nav class="tabbar">' + tab('#/', '&#8962;', 'Home', r.v === 'dash') + tab('#/todos', '&#9745;', 'To-dos', r.v === 'todos') + tab('#/deals', '&#9776;', 'Deals', r.v === 'deals' || r.v === 'deal') + tab('#/screening', '&#9873;', 'Screening', r.v === 'screening') + (S.rvOn ? tab('#/review', '&#9733;', 'Review', r.v === 'review') : '') + tab('#/activity', '&#128172;', 'Activity', r.v === 'activity') + '</nav>';
+    var tabbar = '<nav class="tabbar">' + tab('#/', '&#8962;', 'Home', r.v === 'dash') + tab('#/todos', '&#9745;', 'To-dos', r.v === 'todos') + tab('#/deals', '&#9776;', 'Deals', r.v === 'deals' || r.v === 'deal') + tab('#/partnership', '&#128188;', 'Partnership', r.v === 'partnership') + tab('#/screening', '&#9873;', 'Screening', r.v === 'screening') + (S.rvOn ? tab('#/review', '&#9733;', 'Review', r.v === 'review') : '') + tab('#/activity', '&#128172;', 'Activity', r.v === 'activity') + '</nav>';
     return '<div class="app">' + side + '<div class="main"><div class="top"><input class="search" data-gsearch placeholder="Search sites, APN, notes (Enter)" value=""><div class="pres" id="pres">' + statusHtml() + '</div></div>' +
       '<div class="page' + (r.v === 'screening' || r.v === 'review' ? ' wide' : '') + '">' + body + '</div></div>' + tabbar + '</div>';
   }
@@ -682,6 +720,7 @@
       if (r.v === 'deal') body = vDeal(r.slug);
       else if (r.v === 'deals') body = vDeals();
       else if (r.v === 'todos') body = vTodos();
+      else if (r.v === 'partnership') body = vPartnership();
       else if (r.v === 'screening') body = vScreening(r.code);
       else if (r.v === 'activity') body = vActivity();
       else if (r.v === 'review') body = vReview(r.key);
