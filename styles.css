@@ -377,7 +377,7 @@ select.pill.gray{background-color:var(--graybg);color:var(--gray)}
 .st-scrim{display:none}
 .st-sheet-hd{display:none}
 .st-filters-panel{display:contents}
-.st-filters-panel select.box{min-width:0;max-width:160px}
+.st-filters-panel select.box{flex:0 0 auto;min-width:110px;max-width:150px}
 .st-body{flex:1;min-height:0;display:flex;flex-direction:column}
 .st-body .tbl-scroll{flex:1;min-height:0}
 .st-body .tbl-wrap{flex:1;min-height:280px}

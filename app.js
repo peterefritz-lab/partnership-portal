@@ -1784,12 +1784,12 @@
         return '<button type="button" data-st="view" data-v="' + v[0] + '" class="' + (f.view === v[0] ? 'on' : '') + '">' + v[1] + '</button>';
       }).join('') + '</div>' +
       '<button type="button" class="btn sm st-filters-btn" data-st="filters" aria-expanded="' + (S.stFiltersOpen ? 'true' : 'false') + '" aria-controls="st-filters">Filters' +
-        (nFilt ? '<span class="st-fcnt">' + nFilt + '</span>' : '') + '</button></div>' +
+        (nFilt ? '<span class="st-fcnt">' + nFilt + '</span>' : '') + '</button>' +
       '<div class="st-scrim" data-st="filtersClose"></div>' +
       '<div class="st-filters-panel" id="st-filters" role="dialog" aria-label="Site filters">' +
         '<div class="st-sheet-hd"><b>Filters</b><button type="button" class="btn sm" data-st="filtersClose">Done</button></div>' +
         stFilterSelects() +
-      '</div>' +
+      '</div></div>' +
       '<div id="st-body" class="st-body">' + stBody() + '</div></div></div>';
     return h;
   }
