@@ -477,3 +477,6 @@ table.t.st-table .btn.sm{padding:2px 7px;font-size:12px}
   table.t.st-table .seg.rvg button{min-width:22px;padding:1px 4px;font-size:11px}
   table.t.st-table a.site-link{font-size:13px}
 }
+
+.ddtabs{margin:0 0 10px;flex-wrap:wrap}
+.ddtabs button{white-space:nowrap}

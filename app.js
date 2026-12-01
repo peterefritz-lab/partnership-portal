@@ -33,7 +33,8 @@
     'Upcoming': 'warn', 'Deadline': 'bad', 'Court date': 'info', 'Watch': '', 'Done': 'ok',
     'Action list': 'ok', 'Viable': 'info', 'Viable, uncertain': 'warn', 'Impaired': 'bad', 'Disqualified': 'bad',
     'A': 'ok', 'B': 'info', 'C': 'warn', 'D': 'bad',
-    'Not started': '', 'In progress': 'info', 'Issue': 'bad', 'N/A': 'gray', 'Med': 'warn'
+    'Not started': '', 'In progress': 'info', 'Issue': 'bad', 'N/A': 'gray', 'Med': 'warn',
+    'Confirmed': 'ok', 'Likely OK': 'info', 'Open': 'warn'
   };
   var FIELD_NAMES = {
     status: 'status', priority: 'priority', owner: 'owner', notes: 'notes', contact: 'contact', title: 'title', name: 'name',
@@ -250,6 +251,7 @@
     });
   }
   function ownerMatch(o) { return S.ownerFilter === 'All' || o === S.ownerFilter || o === 'Both'; }
+
 
   // ---------------------------------------------------------------- data
   function upsertLocal(t, row) {
@@ -502,6 +504,7 @@
     return h;
   }
 
+
   // ---------------------------------------------------------------- views
   function vDash() {
     var deals = activeDeals(), sites = activeSites(), open = liveTodos().filter(function (t) { return !t.done; });
@@ -652,6 +655,7 @@
   }
   var CHIP_STYLE = { ok: 'background:var(--okbg);color:var(--ok)', info: 'background:var(--infobg);color:var(--info)', warn: 'background:var(--warnbg);color:var(--warn)', bad: 'background:var(--badbg);color:var(--bad)' };
   function catChip(c) { return c ? '<span class="chip" style="' + (CHIP_STYLE[TONE[c]] || '') + '">' + esc(c) + '</span>' : '<span class="chip">Added</span>'; }
+
   function sitesBody() {
     var list = filteredSites(), mobile = window.innerWidth < 760;
     if (!list.length) return '<div style="padding:16px" class="muted">No sites match these filters.</div>';
@@ -773,6 +777,7 @@
       ['All'].concat(liveMembers().map(function (m) { return m.display_name; })).map(function (o) { return '<button data-act="actFilter" data-v="' + esc(o) + '" class="' + (S.actFilter === o ? 'on' : '') + '">' + esc(o) + '</button>'; }).join('') +
       '</div></div>' + feed(list.slice(0, 400)) + '</div>';
   }
+
 
   // ---------------------------------------------------------------- shell / auth views
   function productName() { return 'Opperties Platform'; }
@@ -902,6 +907,7 @@
   }
 
   document.addEventListener('focusout', function () { setTimeout(function () { if (pending && !isEditing()) render(); }, 30); });
+
 
   // ---------------------------------------------------------------- editing events
   function readVal(el) {
@@ -1033,6 +1039,7 @@
     var r = await insert('site_parcels', { apn: apn, site_id: siteId }, true);
     if (r) { el.value = ''; el.blur(); render(); }
   }
+
 
   // ---------------------------------------------------------------- Site Review queue (preview, behind feature flag 'site_review')
   // Only accounts listed in public.feature_access can read any review table (enforced by row level security).
@@ -1439,6 +1446,7 @@
     if (el.hasAttribute && el.hasAttribute('data-rvcompose') && e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); var k = el.getAttribute('data-rvcompose'); rvPost(k === 'new' ? null : k); }
   });
 
+
   // ---------------------------------------------------------------- click actions
   var ACTS = {
     ownerFilter: function (b) { S.ownerFilter = b.getAttribute('data-v'); render(); },
@@ -1582,6 +1590,7 @@
     if (S.session && /access_token=/.test(location.hash)) history.replaceState(null, '', location.pathname + '#/');
     boot();
   });
+
 
   // ---------------------------------------------------------------- Sites (merged Site Screening + Site Review)
   // Visible only when has_feature('site_review') (Peter for now). Brad keeps #/screening.
@@ -2065,6 +2074,7 @@
   });
 
 
+
   // ---------------------------------------------------------------- Due Diligence / Feasibility checklists
   // Master template lives under Templates. Each deal instantiates a copy with one click.
   // Items learned on a deal can be pushed back to the master template.
@@ -2072,17 +2082,31 @@
   var DD_STATUS = ['Not started', 'In progress', 'Done', 'Issue', 'N/A'];
   var DD_RISK = ['Low', 'Med', 'High'];
   var DD_TID = 'c1c10000-0000-4000-8000-000000000001';
+  var AB_TID = 'c1c10000-0000-4000-8000-000000000002';
   var DD_CATS = ['Title & Survey', 'Zoning / Entitlement', 'Environment', 'Geotech', 'Grading / Drainage', 'Utilities', 'Access / Traffic', 'Fees', 'Market / Exit', 'Legal / Court', 'Financing', 'Closing'];
+  var AB_CATS = ['Parcel & Zoning', 'Site Exclusions', 'Environmental / Hazards', 'Existing Use & Tenants', 'Density & Design', 'Ownership / Sale', 'Process & Timelines', 'Other'];
+  var DD_KIND = {
+    due_diligence: { status: DD_STATUS, cats: DD_CATS, doneStatus: ['Done', 'N/A'] },
+    ab1751: { status: ['Confirmed', 'Likely OK', 'Open', 'Issue'], cats: AB_CATS, doneStatus: ['Confirmed'] }
+  };
   S.ddf = S.ddf || { q: '', category: '', status: '', owner: '', flaggedOnly: false, overdue: false, group: true, sort: 'sort', hideDone: false };
   if (S.ddf.group == null) S.ddf.group = true;
   S.ddClosed = S.ddClosed || {};
   S.ddOpen = S.ddOpen || null;
+  S.dealGrid = S.dealGrid || 'due_diligence';
+  S.ddActiveTid = S.ddActiveTid || DD_TID;
 
-  function ddCatRank(c) { var i = DD_CATS.indexOf(c); return i < 0 ? 99 : i; }
-  function ddMaster() { return S.dd_templates.find(function (t) { return t.id === DD_TID; }) || S.dd_templates[0] || null; }
-  function ddChecklistForDeal(dealId) { return S.dd_checklists.find(function (c) { return c.deal_id === dealId; }) || null; }
+  function ddTmpl(id) { return S.dd_templates.find(function (t) { return t.id === id; }) || null; }
+  function ddKindName(tid) { var t = ddTmpl(tid || S.ddActiveTid); return (t && t.kind) || 'due_diligence'; }
+  function ddCfg(tid) { return DD_KIND[ddKindName(tid)] || DD_KIND.due_diligence; }
+  function ddCatRank(c) { var i = ddCfg().cats.indexOf(c); return i < 0 ? 99 : i; }
+  function ddMaster() { return ddTmpl(DD_TID) || S.dd_templates.find(function (t) { return t.kind === 'due_diligence'; }) || S.dd_templates[0] || null; }
+  function ddAbTmpl() { return ddTmpl(AB_TID) || S.dd_templates.find(function (t) { return t.kind === 'ab1751'; }) || null; }
+  function ddChecklistForDeal(dealId, tid) {
+    return S.dd_checklists.find(function (c) { return c.deal_id === dealId && (!tid || c.template_id === tid); }) || null;
+  }
   function ddItemsOf(cl) { return S.dd_items.filter(function (i) { return i.checklist_id === cl.id; }); }
-  function ddDone(it) { return it.status === 'Done' || it.status === 'N/A'; }
+  function ddDone(it) { return ddCfg().doneStatus.indexOf(it.status) >= 0; }
   function ddToday() {
     var d = new Date();
     return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
@@ -2116,7 +2140,7 @@
     return '<span class="dd-updated muted small" title="' + esc(it.updated_at || '') + '">' + esc(who) + (who && when ? ' · ' : '') + esc(when) + '</span>';
   }
   function ddCatSel(table, it) {
-    var cats = DD_CATS.slice();
+    var cats = ddCfg().cats.slice();
     if (it.category && cats.indexOf(it.category) < 0) cats.push(it.category);
     return box(table, it.id, 'category', it.category, cats);
   }
@@ -2139,7 +2163,7 @@
   }
   function ddSortItems(items) {
     var key = S.ddf.sort || 'sort';
-    var rank = { 'Not started': 1, 'In progress': 2, 'Issue': 3, 'Done': 4, 'N/A': 5 };
+    var rank = { 'Not started': 1, 'Open': 1, 'In progress': 2, 'Likely OK': 2, 'Issue': 3, 'Done': 4, 'Confirmed': 4, 'N/A': 5 };
     var rr = { High: 1, Med: 2, Low: 3 };
     return items.slice().sort(function (a, b) {
       var c = ddCatRank(a.category) - ddCatRank(b.category);
@@ -2162,17 +2186,17 @@
     var f = S.ddf, owners = [];
     (items || []).forEach(function (i) { if (i.owner && owners.indexOf(i.owner) < 0) owners.push(i.owner); });
     owners.sort();
-    var cats = DD_CATS.slice();
+    var cats = ddCfg().cats.slice();
     (items || []).forEach(function (i) { if (i.category && cats.indexOf(i.category) < 0) cats.push(i.category); });
     return '<div class="ddfilters" id="dd-filters">' +
       '<input class="search" data-ddf="q" placeholder="Filter items" value="' + esc(f.q || '') + '">' +
       '<select class="box" data-ddf="category" aria-label="Category"><option value="">All categories</option>' + opt(cats, f.category) + '</select>' +
       '<select class="box" data-ddf="owner" aria-label="Owner"><option value="">All owners</option>' + opt(owners, f.owner) + '</select>' +
-      '<select class="box" data-ddf="status" aria-label="Status"><option value="">All statuses</option>' + opt(DD_STATUS, f.status) + '</select>' +
+      '<select class="box" data-ddf="status" aria-label="Status"><option value="">All statuses</option>' + opt(ddCfg().status, f.status) + '</select>' +
       '<label class="small muted ddchk"><input type="checkbox" data-ddf="flaggedOnly"' + (f.flaggedOnly ? ' checked' : '') + '> Flagged issues only</label>' +
       '<label class="small muted ddchk"><input type="checkbox" data-ddf="overdue"' + (f.overdue ? ' checked' : '') + '> Overdue</label>' +
       '<label class="small muted ddchk"><input type="checkbox" data-ddf="group"' + (f.group !== false ? ' checked' : '') + '> Group by category</label>' +
-      '<label class="small muted ddchk"><input type="checkbox" data-ddf="hideDone"' + (f.hideDone ? ' checked' : '') + '> Hide done / N/A</label>' +
+      '<label class="small muted ddchk"><input type="checkbox" data-ddf="hideDone"' + (f.hideDone ? ' checked' : '') + '>' + (ddKindName() === 'ab1751' ? ' Hide confirmed' : ' Hide done / N/A') + '</label>' +
       '<select class="box" data-ddf="sort" aria-label="Sort"><option value="sort"' + (f.sort === 'sort' || !f.sort ? ' selected' : '') + '>List order</option>' +
       '<option value="due"' + (f.sort === 'due' ? ' selected' : '') + '>Due date</option>' +
       '<option value="status"' + (f.sort === 'status' ? ' selected' : '') + '>Status</option>' +
@@ -2216,7 +2240,7 @@
       '<td class="dd-col-item">' + inl(table, it.id, 'title', it.title, { req: 1, b: 1, multi: 1, cls: 'dd-title' }) + ddRowActs(table, it, isDeal) + '</td>' +
       '<td>' + ddOwnerIn(table, it.id, it.owner) + '</td>' +
       '<td class="' + (overdue ? 'dd-overdue' : '') + '">' + dateIn(table, it.id, 'due_date', it.due_date) + '</td>' +
-      '<td>' + pill(table, it.id, 'status', it.status || 'Not started', DD_STATUS) + '</td>' +
+      '<td>' + pill(table, it.id, 'status', it.status || (ddCfg().status.indexOf('Open') >= 0 ? 'Open' : 'Not started'), ddCfg().status) + '</td>' +
       '<td>' + pill(table, it.id, 'risk', it.risk, DD_RISK, 'Risk') + '</td>' +
       '<td class="dd-col-flag">' + ddFlagBtn(table, it) + '</td>' +
       '<td class="dd-col-text">' + inl(table, it.id, 'issue', it.issue, { multi: 1, ph: 'Issue or finding', cls: 'dd-cellta' }) + '</td>' +
@@ -2235,7 +2259,7 @@
       '<div class="dd-card-meta">' +
         '<label>Owner' + ddOwnerIn(table, it.id, it.owner) + '</label>' +
         '<label class="' + (overdue ? 'dd-overdue' : '') + '">Due' + dateIn(table, it.id, 'due_date', it.due_date) + '</label>' +
-        '<label>Status' + pill(table, it.id, 'status', it.status || 'Not started', DD_STATUS) + '</label>' +
+        '<label>Status' + pill(table, it.id, 'status', it.status || (ddCfg().status.indexOf('Open') >= 0 ? 'Open' : 'Not started'), ddCfg().status) + '</label>' +
         '<label>Risk' + pill(table, it.id, 'risk', it.risk, DD_RISK, 'Risk') + '</label>' +
       '</div>' +
       '<label class="dd-card-field">Issue / finding' + inl(table, it.id, 'issue', it.issue, { multi: 1, ph: 'Issue or finding' }) + '</label>' +
@@ -2299,7 +2323,7 @@
   }
 
   function ddAddRow(isDeal, id) {
-    return '<div class="addrow ddadd"><select class="box" data-dd-newcat>' + DD_CATS.map(function (c) { return '<option>' + esc(c) + '</option>'; }).join('') + '</select>' +
+    return '<div class="addrow ddadd"><select class="box" data-dd-newcat>' + ddCfg().cats.map(function (c) { return '<option>' + esc(c) + '</option>'; }).join('') + '</select>' +
       '<input class="txt" data-dd-newtitle placeholder="' + (isDeal ? '+ Add an item to this deal and press Enter' : '+ Add a master item and press Enter') + '">' +
       '<button type="button" class="btn sm" data-dd="' + (isDeal ? 'add' : 'addTmpl') + '" data-' + (isDeal ? 'clid' : 'tid') + '="' + esc(id) + '">Add</button></div>';
   }
@@ -2311,11 +2335,13 @@
     var flags = document.getElementById('dd-flags');
     if (mode === 'deal') {
       var cl = S.dd_checklists.find(function (c) { return c.id === body.getAttribute('data-clid'); });
+      if (cl && cl.template_id) S.ddActiveTid = cl.template_id;
       var items = cl ? ddItemsOf(cl) : [];
       if (flags) flags.outerHTML = ddFlags(items);
       body.innerHTML = ddGrid(items, 'dd_items', true);
     } else if (mode === 'tmpl') {
       var tid = body.getAttribute('data-tid');
+      if (tid) S.ddActiveTid = tid;
       var items = S.dd_template_items.filter(function (i) { return i.template_id === tid; });
       if (flags) flags.outerHTML = ddFlags(items);
       body.innerHTML = ddGrid(items, 'dd_template_items', false);
@@ -2325,20 +2351,32 @@
   }
 
   function ddDealSection(d) {
-    var tmpl = ddMaster();
-    var cl = ddChecklistForDeal(d.id);
-    var h = '<div class="card ddcard" id="dd-checklist">' + ddDatalist();
-    h += '<div class="ch"><h2>Due Diligence / Feasibility</h2>';
+    var kinds = [
+      { key: 'due_diligence', tid: (ddMaster() && ddMaster().id) || DD_TID, label: 'Due Diligence / Feasibility' },
+      { key: 'ab1751', tid: (ddAbTmpl() && ddAbTmpl().id) || AB_TID, label: 'AB 1751 Validation' }
+    ];
+    if (!DD_KIND[S.dealGrid]) S.dealGrid = 'due_diligence';
+    var cur = kinds.filter(function (k) { return k.key === S.dealGrid; })[0] || kinds[0];
+    S.ddActiveTid = cur.tid;
+    var tmpl = ddTmpl(cur.tid) || { id: cur.tid, name: cur.label };
+    var cl = ddChecklistForDeal(d.id, cur.tid);
+    var tabs = '<div class="seg ddtabs">' + kinds.map(function (k) {
+      var kcl = ddChecklistForDeal(d.id, k.tid);
+      var n = kcl ? ddItemsOf(kcl).length : 0;
+      return '<button type="button" data-dd="grid" data-k="' + k.key + '" class="' + (k.key === cur.key ? 'on' : '') + '">' + esc(k.label) + (n ? ' <span class="muted small">' + n + '</span>' : '') + '</button>';
+    }).join('') + '</div>';
+    var h = tabs + '<div class="card ddcard" id="dd-checklist">' + ddDatalist();
+    h += '<div class="ch"><h2>' + esc(tmpl.name || cur.label) + '</h2>';
     if (cl) {
       var items = ddItemsOf(cl), p = ddProgress(items);
       h += ddBar(p);
-      h += '<div class="r"><a class="btn sm link" href="#/templates/' + encodeURIComponent((tmpl && tmpl.id) || DD_TID) + '">Master template</a></div>';
+      h += '<div class="r"><a class="btn sm link" href="#/templates/' + encodeURIComponent(tmpl.id) + '">Master template</a></div>';
     } else {
       h += '<div class="r"></div>';
     }
     h += '</div>';
     if (!cl) {
-      h += '<button type="button" class="btn pri" data-dd="start" data-deal="' + esc(d.id) + '" data-tid="' + esc((tmpl && tmpl.id) || DD_TID) + '">Start checklist from template</button>';
+      h += '<button type="button" class="btn pri" data-dd="start" data-deal="' + esc(d.id) + '" data-tid="' + esc(tmpl.id) + '">Start checklist from template</button>';
       h += '</div>';
       return h;
     }
@@ -2358,12 +2396,18 @@
       return '<div class="card"><h2>Templates</h2><p class="muted">No due diligence template is set up yet.</p></div>';
     }
     if (!id) {
-      var n = S.dd_template_items.filter(function (i) { return i.template_id === tmpl.id; }).length;
-      var used = S.dd_checklists.filter(function (c) { return c.template_id === tmpl.id; }).length;
-      return '<div class="hd"><div><h1>Templates</h1></div></div>' +
-        '<div class="card"><a class="tlink" href="#/templates/' + encodeURIComponent(tmpl.id) + '"><div class="t">' + esc(tmpl.name) + '</div>' +
-        '<div class="muted small">' + n + ' items · used on ' + used + (used === 1 ? ' deal' : ' deals') + '</div></a></div>';
+      var list = S.dd_templates.slice().sort(function (a, b) {
+        var o = { due_diligence: 0, ab1751: 1 };
+        return (o[a.kind] != null ? o[a.kind] : 9) - (o[b.kind] != null ? o[b.kind] : 9) || String(a.name).localeCompare(b.name);
+      });
+      return '<div class="hd"><div><h1>Templates</h1></div></div>' + list.map(function (tm) {
+        var n = S.dd_template_items.filter(function (i) { return i.template_id === tm.id; }).length;
+        var used = S.dd_checklists.filter(function (c) { return c.template_id === tm.id; }).length;
+        return '<div class="card"><a class="tlink" href="#/templates/' + encodeURIComponent(tm.id) + '"><div class="t">' + esc(tm.name) + '</div>' +
+          '<div class="muted small">' + n + ' items · used on ' + used + (used === 1 ? ' deal' : ' deals') + '</div></a></div>';
+      }).join('');
     }
+    S.ddActiveTid = tmpl.id;
     var items = S.dd_template_items.filter(function (i) { return i.template_id === tmpl.id; });
     var h = '<div class="hd"><div style="flex:1;min-width:260px"><div class="muted small"><a href="#/templates">Templates</a> &rsaquo;</div>' +
       inl('dd_templates', tmpl.id, 'name', tmpl.name, { req: 1, h1: 1 }) +
@@ -2389,13 +2433,13 @@
   async function ddStart(dealId, templateId) {
     var tmpl = S.dd_templates.find(function (t) { return t.id === templateId; }) || ddMaster();
     if (!tmpl) { toast('No master template found', true); return; }
-    if (ddChecklistForDeal(dealId)) { toast('This deal already has a checklist'); location.hash = '#/deal/' + encodeURIComponent((dealById(dealId) || {}).slug || ''); return; }
+    if (ddChecklistForDeal(dealId, tmpl.id)) { toast('This deal already has this checklist'); location.hash = '#/deal/' + encodeURIComponent((dealById(dealId) || {}).slug || ''); return; }
     savingStart();
     var cl = await insert('dd_checklists', { deal_id: dealId, template_id: tmpl.id, name: tmpl.name }, true);
     if (!cl) { savingEnd(); return; }
     var src = S.dd_template_items.filter(function (i) { return i.template_id === tmpl.id; }).sort(function (a, b) { return a.sort - b.sort; });
     var rows = src.map(function (i) {
-      return Object.assign({ checklist_id: cl.id, template_item_id: i.id, category: i.category, title: i.title, status: i.status || 'Not started', sort: i.sort }, ddTmplFields(i), { status: i.status || 'Not started' });
+      return Object.assign({ checklist_id: cl.id, template_item_id: i.id, category: i.category, title: i.title, status: i.status || (ddKindName(tmpl.id) === 'ab1751' ? 'Open' : 'Not started'), sort: i.sort }, ddTmplFields(i), { status: i.status || (ddKindName(tmpl.id) === 'ab1751' ? 'Open' : 'Not started') });
     });
     var r = await sb.from('dd_items').insert(rows).select();
     savingEnd();
@@ -2408,17 +2452,17 @@
 
   async function ddAddDealItem(clid) {
     var catEl = document.querySelector('[data-dd-newcat]'), titleEl = document.querySelector('[data-dd-newtitle]');
-    var title = titleEl && titleEl.value.trim(), cat = (catEl && catEl.value) || DD_CATS[0];
+    var title = titleEl && titleEl.value.trim(), cat = (catEl && catEl.value) || ddCfg().cats[0];
     if (!title) return;
     var sibs = S.dd_items.filter(function (i) { return i.checklist_id === clid && i.category === cat; });
     var sort = sibs.reduce(function (m, i) { return Math.max(m, i.sort || 0); }, ddCatRank(cat) * 1000) + 10;
-    var row = await insert('dd_items', { checklist_id: clid, category: cat, title: title, status: 'Not started', sort: sort }, true);
+    var row = await insert('dd_items', { checklist_id: clid, category: cat, title: title, status: (ddCfg().status[0] === 'Confirmed' ? 'Open' : 'Not started'), sort: sort }, true);
     if (row) { if (titleEl) titleEl.value = ''; render(); toast('Item added'); }
   }
 
   async function ddAddTmplItem(tid) {
     var catEl = document.querySelector('[data-dd-newcat]'), titleEl = document.querySelector('[data-dd-newtitle]');
-    var title = titleEl && titleEl.value.trim(), cat = (catEl && catEl.value) || DD_CATS[0];
+    var title = titleEl && titleEl.value.trim(), cat = (catEl && catEl.value) || ddCfg().cats[0];
     if (!title) return;
     var sibs = S.dd_template_items.filter(function (i) { return i.template_id === tid && i.category === cat; });
     var sort = sibs.reduce(function (m, i) { return Math.max(m, i.sort || 0); }, ddCatRank(cat) * 1000) + 10;
@@ -2434,7 +2478,8 @@
     if (!missing.length) { toast('This deal already has every master item'); return; }
     savingStart();
     var rows = missing.map(function (i) {
-      return Object.assign({ checklist_id: clid, template_item_id: i.id, category: i.category, title: i.title, status: i.status || 'Not started', sort: i.sort }, ddTmplFields(i), { status: i.status || 'Not started' });
+      var st = i.status || (ddKindName(cl && cl.template_id) === 'ab1751' ? 'Open' : 'Not started');
+      return Object.assign({ checklist_id: clid, template_item_id: i.id, category: i.category, title: i.title, status: st, sort: i.sort }, ddTmplFields(i), { status: st });
     });
     var r = await sb.from('dd_items').insert(rows).select();
     savingEnd();
@@ -2448,6 +2493,7 @@
     var b = e.target.closest && e.target.closest('[data-dd]'); if (!b) return;
     var a = b.getAttribute('data-dd');
     if (a === 'start') { ddStart(b.getAttribute('data-deal'), b.getAttribute('data-tid')); }
+    else if (a === 'grid') { S.dealGrid = b.getAttribute('data-k') || 'due_diligence'; render(); var el = document.getElementById('dd-checklist'); if (el) el.scrollIntoView({ block: 'start' }); }
     else if (a === 'open') { S.ddOpen = b.getAttribute('data-id'); render(); setTimeout(function () { var el = document.querySelector('[data-ddid="' + b.getAttribute('data-id') + '"]'); if (el) el.scrollIntoView({ block: 'center' }); }, 50); }
     else if (a === 'sec') { var cat = b.getAttribute('data-cat'); S.ddClosed[cat] = !S.ddClosed[cat]; ddRefreshDealBody(); }
     else if (a === 'add') { ddAddDealItem(b.getAttribute('data-clid')); }
