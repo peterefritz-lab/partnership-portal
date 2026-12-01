@@ -2107,7 +2107,7 @@
       h += '</div>';
       return h;
     }
-    h += '<p class="muted small">Dashboard to-dos were not moved. A proposed mapping is waiting on your approval. New items you add here can be pushed to the master template.</p>';
+    h += '<p class="muted small">Diligence to-dos from the dashboard now live in this list (LOI items stay on the dashboard). New items you add here can be pushed to the master template.</p>';
     h += ddFlags(ddItemsOf(cl));
     h += ddFilters();
     h += '<div id="dd-body">' + ddGroupedList(ddItemsOf(cl)) + '</div>';
