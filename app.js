@@ -73,8 +73,24 @@
     if (!name) return '<span class="av ' + (cls || '') + '">?</span>';
     return '<span class="av ' + (cls || '') + '" style="background:' + esc(memberColor(name)) + '">' + esc(name.charAt(0)) + '</span>';
   }
-  function others() { return S.members.filter(function (m) { return !S.me || m.display_name !== S.me.display_name; }); }
-  function ownerOpts() { return S.members.map(function (m) { return m.display_name; }).concat(['Both']); }
+  function isTestMember(m) {
+    var email = String((m && m.email) || '').toLowerCase();
+    var name = String((m && m.display_name) || '') + ' ' + String((m && m.full_name) || '');
+    if (/@example\.com$/.test(email)) return true;
+    if (/\btpeter\b|\btbrad\b|\btmapp\b|\btmapb\b|tpeter\.portal|tbrad\.portal|tmap\.peter|tmap\.brad/i.test(email + ' ' + name)) return true;
+    if (/^T(Peter|Brad|Map[PB]|Stranger)\b/.test(String((m && m.display_name) || ''))) return true;
+    return false;
+  }
+  function liveMembers() { return (S.members || []).filter(function (m) { return !isTestMember(m); }); }
+  function others() { return liveMembers().filter(function (m) { return !S.me || m.display_name !== S.me.display_name; }); }
+  function ownerOpts() {
+    var names = liveMembers().map(function (m) { return m.display_name; });
+    var out = [];
+    ['Peter', 'Brad'].forEach(function (n) { if (names.indexOf(n) >= 0) out.push(n); });
+    names.forEach(function (n) { if (out.indexOf(n) < 0) out.push(n); });
+    if (out.indexOf('Both') < 0) out.push('Both');
+    return out;
+  }
   function pad(n) { return (n < 10 ? '0' : '') + n; }
   function todayISO() { var d = new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
   function parseD(s) { if (!s) return null; var p = String(s).slice(0, 10).split('-'); return new Date(+p[0], +p[1] - 1, +p[2]); }
@@ -184,14 +200,14 @@
   function slugify(s) { return String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'deal'; }
   function mentionHtml(body) {
     var h = esc(body);
-    S.members.forEach(function (m) {
+    liveMembers().forEach(function (m) {
       var re = new RegExp('@' + m.display_name + '\\b', 'gi');
       h = h.replace(re, '<span class="men">@' + esc(m.display_name) + '</span>');
     });
     return h;
   }
   function parseMentions(body) {
-    return S.members.filter(function (m) { return new RegExp('@' + m.display_name + '\\b', 'i').test(body); }).map(function (m) { return m.display_name; });
+    return liveMembers().filter(function (m) { return new RegExp('@' + m.display_name + '\\b', 'i').test(body); }).map(function (m) { return m.display_name; });
   }
     function liveTodos() { return S.todos.filter(function (t) { return !t.archived_at; }); }
   function sortTodos(list) {
@@ -355,7 +371,7 @@
     return '<div class="addrow"><input class="txt" data-add="todo" data-deal="' + esc(dealId || '') + '" data-area="' + esc(area || '') + '" placeholder="+ Add a to-do and press Enter"></div>';
   }
   function ownerSeg() {
-    return '<div class="seg">' + ['All'].concat(S.members.map(function (m) { return m.display_name; })).map(function (o) {
+    return '<div class="seg">' + ['All'].concat(ownerOpts()).map(function (o) {
       return '<button data-act="ownerFilter" data-v="' + esc(o) + '" class="' + (S.ownerFilter === o ? 'on' : '') + '">' + esc(o) + '</button>';
     }).join('') + '</div>';
   }
@@ -461,7 +477,7 @@
     var mentions = S.comments.filter(function (c) { return !c.deleted_at && c.author !== me && (c.mentions || []).indexOf(me) >= 0 && new Date(c.created_at).getTime() > cutoff; })
       .sort(function (a, b) { return String(b.created_at).localeCompare(String(a.created_at)); });
     var unread = mentions.filter(function (c) { return new Date(c.created_at).getTime() > seen; }).length;
-    var h = '<div class="hd"><div><h1>' + greet + ', ' + esc(me) + '</h1><div class="sub">' + esc(DOW[new Date().getDay()] + ', ' + fmtDate(todayISO())) + ' · everything here is editable by both of you</div></div>' +
+    var h = '<div class="hd"><div><h1>' + greet + ', ' + esc(me) + '</h1><div class="sub">' + esc(DOW[new Date().getDay()] + ', ' + fmtDate(todayISO())) + '</div></div>' +
       '<div class="r"><a class="btn" href="#/todos">+ Add to-do</a><a class="btn" href="' + (S.rvOn ? '#/sites' : '#/screening') + '" data-act="openAddSite">+ Add site</a><button class="btn pri" data-act="addDeal">+ Add deal</button></div></div>';
     h += '<div class="grid g4" style="margin-bottom:16px">' +
       '<a class="card met" href="#/deals"><div class="l">Active deals</div><div class="v">' + deals.length + '</div><div class="d">' + esc(deals.map(function (d) { return d.name + (d.status ? ' · ' + d.status : ''); }).join('; ')) + '</div></a>' +
@@ -505,7 +521,7 @@
   function vTodos() {
     var list = sortTodos(liveTodos().filter(function (t) { return ownerMatch(t.owner) && (S.todoShowDone || !t.done); }));
     var doneN = liveTodos().filter(function (t) { return t.done; }).length;
-    return '<div class="hd"><div><h1>To-dos</h1><div class="sub">All deals and <a href="#/partnership">Partnership</a> items</div></div></div>' +
+    return '<div class="hd"><div><h1>To-dos</h1></div></div>' +
       '<div class="card"><div class="ch">' + ownerSeg() + '<div class="r"><label class="small muted" style="display:flex;gap:6px;align-items:center"><input type="checkbox" data-act="toggleDone"' + (S.todoShowDone ? ' checked' : '') + '> Show done (' + doneN + ')</label></div></div>' +
       list.map(todoRow).join('') + todoAdd(null, 'Partnership') + '</div>';
   }
@@ -514,7 +530,7 @@
     var id = partnershipId(), row = S.partnership[0] || { id: id, notes: '' };
     var td = sortTodos(liveTodos().filter(function (t) { return isPartnershipTodo(t) && ownerMatch(t.owner) && (S.todoShowDone || !t.done); }));
     var files = S.files.filter(function (f) { return f.entity_type === 'partnership' && f.entity_id === id; });
-    var h = '<div class="hd"><div><h1>Partnership</h1><div class="sub">Corporate-level items for both of you, not tied to one deal</div></div></div>';
+    var h = '<div class="hd"><div><h1>Partnership</h1></div></div>';
     h += '<div class="grid g2"><div class="stack">';
     h += '<div class="card"><div class="ch"><h2>To-dos</h2><div class="r">' + ownerSeg() + '<label class="small muted" style="display:flex;gap:6px;align-items:center"><input type="checkbox" data-act="toggleDone"' + (S.todoShowDone ? ' checked' : '') + '> Show done</label></div></div>' +
       td.map(todoRow).join('') + todoAdd(null, 'Partnership') + '</div>';
@@ -522,7 +538,6 @@
     h += '<div class="card"><div class="ch"><h2>Notes</h2><div class="r">' + edtag(row) + '</div></div>' + inl('partnership', row.id, 'notes', row.notes, { multi: 1, ph: 'Shared notes for the partnership', style: 'min-height:120px' }) + '</div>';
     h += '<div class="card"><div class="ch"><h2>Comments</h2></div>' + commentsBlock('partnership', id) + '</div>';
     h += '<div class="card"><div class="ch"><h2>Files (links)</h2></div>';
-    if (!files.length) h += '<p class="muted small" style="margin:0 0 8px">No partnership links yet. Paste a Drive or SharePoint link here, such as a co-GP NDA or term sheet. None are stored on the portal today.</p>';
     h += filesBlock('partnership', id) + '</div>';
     h += '</div></div>';
     h += viewActivityLink('partnership');
@@ -633,7 +648,7 @@
   }
   function vScreening(code) {
     var f = S.f;
-    var h = '<div class="hd"><div><h1>Site screening</h1><div class="sub">' + activeSites().length + ' sites · every column is editable by both of you · status, notes, flags and comments sync with the shared screening map</div></div>' +
+    var h = '<div class="hd"><div><h1>Site screening</h1><div class="sub">' + activeSites().length + ' sites</div></div>' +
       '<div class="r"><button class="btn" data-act="exportCsv">Export CSV</button><button class="btn pri" data-act="toggleAddSite">+ Add site</button></div></div>';
     h += '<div class="tools">' +
       toolCard(CFG.syncMapUrl, '&#128506;', 'Screening map (shared notes)', 'Same status, notes, flags and comments as here') +
@@ -697,7 +712,7 @@
   function vActivity() {
     var r = route();
     var list = S.activity.filter(function (a) { return S.actFilter === 'All' || a.actor === S.actFilter; });
-    var sub = 'Every change either of you makes, newest first';
+    var sub = '';
     var back = '';
     if (r.focus === 'deal' && r.focusKey) {
       var d = S.deals.find(function (x) { return x.slug === r.focusKey; });
@@ -714,8 +729,8 @@
       sub = 'Activity for Partnership';
       back = '<a class="btn link" href="#/activity">All activity</a>';
     }
-    return '<div class="hd"><div><h1>Activity log</h1><div class="sub">' + esc(sub) + '</div></div>' + (back ? '<div class="r">' + back + '</div>' : '') + '</div><div class="card"><div class="ch"><div class="seg">' +
-      ['All'].concat(S.members.map(function (m) { return m.display_name; })).map(function (o) { return '<button data-act="actFilter" data-v="' + esc(o) + '" class="' + (S.actFilter === o ? 'on' : '') + '">' + esc(o) + '</button>'; }).join('') +
+    return '<div class="hd"><div><h1>Activity log</h1>' + (sub ? '<div class="sub">' + esc(sub) + '</div>' : '') + '</div>' + (back ? '<div class="r">' + back + '</div>' : '') + '</div><div class="card"><div class="ch"><div class="seg">' +
+      ['All'].concat(liveMembers().map(function (m) { return m.display_name; })).map(function (o) { return '<button data-act="actFilter" data-v="' + esc(o) + '" class="' + (S.actFilter === o ? 'on' : '') + '">' + esc(o) + '</button>'; }).join('') +
       '</div></div>' + feed(list.slice(0, 400)) + '</div>';
   }
 
@@ -758,12 +773,12 @@
     var openT = liveTodos().filter(function (t) { return !t.done; }).length;
     var openP = liveTodos().filter(function (t) { return isPartnershipTodo(t) && !t.done; }).length;
     var side = '<aside class="side"><div class="logo"><i>AB</i>Partnership Portal</div><nav class="nav"><small>Workspace</small>' +
-      nav('#/', 'Dashboard', r.v === 'dash') + nav('#/partnership', 'Partnership', r.v === 'partnership', openP) + nav('#/templates', 'Templates', r.v === 'templates') + nav('#/todos', 'To-dos', r.v === 'todos', openT) + nav('#/activity', 'Activity log', r.v === 'activity') +
+      nav('#/', 'Dashboard', r.v === 'dash') + nav('#/partnership', 'Partnership', r.v === 'partnership', openP) + nav('#/todos', 'To-dos', r.v === 'todos', openT) + nav('#/templates', 'Templates', r.v === 'templates') + nav('#/activity', 'Activity log', r.v === 'activity') +
       '<small>Deals</small>' + deals.map(function (d) { return nav('#/deal/' + encodeURIComponent(d.slug), d.name, r.v === 'deal' && r.slug === d.slug); }).join('') +
       '<button class="add" data-act="addDeal">+ Add deal</button><small>Screening</small>' + (S.rvOn ? nav('#/sites', 'Sites', r.v === 'sites' || r.v === 'review' || r.v === 'screening', (S.rvLoaded ? S.review_sites.length : null)) : nav('#/screening', 'Site screening', r.v === 'screening', activeSites().length)) + '</nav>' +
       '<div class="me">' + av(S.me.display_name) + '<div><div class="t">' + esc(S.me.full_name || S.me.display_name) + '</div><div class="s"><button data-act="signOut">Sign out</button></div></div></div></aside>';
     var tab = function (href, ic, label, on) { return '<a href="' + href + '" class="' + (on ? 'on' : '') + '"><i>' + ic + '</i>' + label + '</a>'; };
-    var tabbar = '<nav class="tabbar">' + tab('#/', '&#8962;', 'Home', r.v === 'dash') + tab('#/todos', '&#9745;', 'To-dos', r.v === 'todos') + tab('#/deals', '&#9776;', 'Deals', r.v === 'deals' || r.v === 'deal') + tab('#/partnership', '&#128188;', 'Partnership', r.v === 'partnership') + (S.rvOn ? tab('#/sites', '&#9873;', 'Sites', r.v === 'sites' || r.v === 'review' || r.v === 'screening') : tab('#/screening', '&#9873;', 'Screening', r.v === 'screening')) + tab('#/activity', '&#128172;', 'Activity', r.v === 'activity') + '</nav>';
+    var tabbar = '<nav class="tabbar">' + tab('#/', '&#8962;', 'Home', r.v === 'dash') + tab('#/todos', '&#9745;', 'To-dos', r.v === 'todos') + tab('#/templates', '&#128196;', 'Templates', r.v === 'templates') + tab('#/deals', '&#9776;', 'Deals', r.v === 'deals' || r.v === 'deal') + tab('#/partnership', '&#128188;', 'Partnership', r.v === 'partnership') + (S.rvOn ? tab('#/sites', '&#9873;', 'Sites', r.v === 'sites' || r.v === 'review' || r.v === 'screening') : tab('#/screening', '&#9873;', 'Screening', r.v === 'screening')) + tab('#/activity', '&#128172;', 'Activity', r.v === 'activity') + '</nav>';
     return '<div class="app">' + side + '<div class="main"><div class="top"><input class="search" data-gsearch placeholder="Search sites, APN, notes (Enter)" value=""><div class="pres" id="pres">' + statusHtml() + '</div></div>' +
       '<div class="page' + (r.v === 'screening' || r.v === 'review' || r.v === 'sites' || r.v === 'deal' || r.v === 'templates' ? ' wide' : '') + '">' + body + '</div></div>' + tabbar + '</div>';
   }
@@ -926,7 +941,7 @@
     var pre = el.value.slice(0, el.selectionStart), m = /(^|\s)@(\w*)$/.exec(pre);
     if (!m) return;
     var q = m[2].toLowerCase();
-    var list = S.members.filter(function (x) { return x.display_name.toLowerCase().indexOf(q) === 0; });
+    var list = liveMembers().filter(function (x) { return x.display_name.toLowerCase().indexOf(q) === 0; });
     if (!list.length) return;
     var pop = document.createElement('div'); pop.className = 'pop'; pop.id = 'mpop';
     pop.innerHTML = list.map(function (x, i) { return '<button type="button" class="' + (i === 0 ? 'hl' : '') + '" data-name="' + esc(x.display_name) + '">' + av(x.display_name, 'sm') + ' ' + esc(x.full_name || x.display_name) + '</button>'; }).join('');
@@ -1160,7 +1175,7 @@
     var cities = {}; S.review_sites.forEach(function (s) { if (s.in_default_view || s.source === 'map') cities[s.jurisdiction] = (cities[s.jurisdiction] || 0) + 1; });
     var cityOpts = [['_target', 'Target markets (San Marcos, Vista, Carlsbad, Escondido)']].concat(Object.keys(cities).sort().map(function (c) { return [c, (c === 'Unincorporated San Diego County' ? 'Unincorporated County' : c) + ' (' + cities[c] + ')']; }));
     var h = '<div class="rvpreview">Preview: only you can see Site Review. Brad has no access and gets no emails or notifications until you turn it on for him.</div>' +
-      '<div class="hd"><div><h1>Site review</h1><div class="sub">' + st.total.toLocaleString() + ' sites in screening order, QC&#39;d top 100 first. Graded ' + st.graded + ' (A ' + st.by.A + ' &middot; B ' + st.by.B + ' &middot; C ' + st.by.C + ' &middot; Pass ' + st.by.Pass + '). One shared grade per site: either of you can set or change it.</div></div>' +
+      '<div class="hd"><div><h1>Site review</h1><div class="sub">' + st.total.toLocaleString() + ' sites · A ' + st.by.A + ' · B ' + st.by.B + ' · C ' + st.by.C + ' · Pass ' + st.by.Pass + '</div></div>' +
       '<div class="r"><div class="seg rvview">' + [['', 'All'], ['ungraded', 'Not graded (' + (st.total - st.graded) + ')'], ['ab', 'A or B (' + st.ab + ')'], ['pursue', 'Pursue and up (' + st.pursue + ')']].map(function (v) {
         return '<button data-rv="view" data-v="' + v[0] + '" class="' + (f.view === v[0] ? 'on' : '') + '">' + v[1] + '</button>'; }).join('') + '</div></div></div>' +
       '<div class="card" style="padding:0;overflow:hidden"><div class="toolbar rvtool">' +
@@ -1812,12 +1827,10 @@
     h += '<div class="card o1"><div class="ch"><h2>Summary</h2></div>' +
       (r && r.address ? '<div class="muted small" style="margin-bottom:8px">' + esc(r.address) + '</div>' : '') +
       (r ? '<div class="rvchips">' + rvChips(r) + '</div>' : '') +
-      (p && !p.preview_only ? '<div class="muted small" style="margin-top:8px">This site is also on Site Screening, which Brad can see.</div>' : '') +
-      (p && p.preview_only ? '<div class="muted small" style="margin-top:8px">Saved for Sites and the map (for you only). Brad cannot see this record until you turn Sites on for him.</div>' : '') +
       '</div>';
     if (r && r.flags_text) h += '<div class="card o3"><div class="ch"><h2>Flags and QC</h2></div><div class="rvflag gray"><b>Screening flags on the parcels</b><div>' + esc(r.flags_text) + '</div></div></div>';
     // comments: shared comments table (map + portal)
-    h += '<div class="card o5"><div class="ch"><h2>Comments</h2><span class="muted small">Shared with the map when you are signed in</span></div>';
+    h += '<div class="card o5"><div class="ch"><h2>Comments</h2></div>';
     if (p) h += commentsBlock('site', p.id);
     else h += '<p class="muted small">Comments are saved as soon as you add one (a shared site record is created first).</p><div class="addrow"><textarea class="txt" data-stcompose="new" placeholder="Write a comment"></textarea><div style="margin-top:8px"><button class="btn pri sm" data-st="cPost">Comment</button></div></div>';
     if (r) {
@@ -1833,7 +1846,7 @@
         (S.rvFacts[r.id] ? '<div class="rvfacts">' + fr.map(function (x) { return '<div class="k">' + esc(x[0]) + '</div><div class="v">' + esc(rvFmtVal(x[1])) + '</div>'; }).join('') + '</div>' : '<div class="muted">Loading...</div>') + '</details>';
     }
     h += '</div><div class="stack">';
-    h += '<div class="card rvgcard o2"><div class="ch"><h2>Grade, status and priority</h2><span class="muted small">Shared with the map</span></div>' +
+    h += '<div class="card rvgcard o2"><div class="ch"><h2>Grade, status and priority</h2></div>' +
       stGradeSeg(m) +
       '<div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap;align-items:center">' + stStatusSel(m) + stPriSel(m) +
       '<select class="box" data-st="owner" data-key="' + esc(m.key) + '" data-rid="' + esc(r ? r.id : '') + '" data-pid="' + esc(p ? p.id : '') + '">' + opt(ownerOpts(), m.owner, 'Unassigned') + '</select>' +
@@ -1847,13 +1860,13 @@
                : '<input class="txt" data-stfield="' + f + '" data-key="' + esc(m.key) + '" data-rid="' + esc(r ? r.id : '') + '" data-pid="' + esc(pid) + '" placeholder="' + esc(ph) + '" value="' + esc(val || '') + '">') +
         '</label>';
     }
-    h += '<div class="card o4"><div class="ch"><h2>Owner contact</h2><span class="muted small">Manual entry. No lookup or outreach is sent.</span></div>';
+    h += '<div class="card o4"><div class="ch"><h2>Owner contact</h2></div>';
     if (assessor) h += '<div class="muted small" style="margin-bottom:8px">Owner name (assessor): <b>' + esc(assessor) + '</b></div>';
     else h += '<div class="muted small" style="margin-bottom:8px">Owner name (assessor): not on file for this site.</div>';
     h += stField('contact_name', 'Contact name', 'Name') + stField('contact_phone', 'Phone', 'Phone') +
       stField('contact_email', 'Email', 'Email') + stField('mailing_address', 'Mailing address', 'Mailing address', true) +
       stField('contact_notes', 'Contact notes', 'Contact notes', true) + '</div>';
-    h += '<div class="card"><div class="ch"><h2>Notes</h2><span class="muted small">Shared with the map</span></div>' +
+    h += '<div class="card"><div class="ch"><h2>Notes</h2></div>' +
       stField('notes', 'Notes', 'Shared notes for this site', true) + '</div>';
     if (r) {
       var deal = r.deal_id ? dealById(r.deal_id) : null;
@@ -2003,14 +2016,7 @@
     return '<div class="ddbar" title="' + p.d + ' of ' + p.n + ' done"><i style="width:' + p.pct + '%"></i></div><span class="muted small">' + p.d + '/' + p.n + ' (' + p.pct + '%)</span>';
   }
   function ddIsPhone() { return window.innerWidth < 760; }
-  function ddOwnerList() {
-    var seen = {}, out = [];
-    ownerOpts().concat(['Consultant']).forEach(function (n) { if (n && !seen[n]) { seen[n] = 1; out.push(n); } });
-    (S.dd_items || []).concat(S.dd_template_items || []).forEach(function (i) {
-      if (i.owner && !seen[i.owner]) { seen[i.owner] = 1; out.push(i.owner); }
-    });
-    return out;
-  }
+  function ddOwnerList() { return ownerOpts(); }
   function ddDatalist() {
     return '<datalist id="dd-owners">' + ddOwnerList().map(function (n) { return '<option value="' + esc(n) + '">'; }).join('') + '</datalist>';
   }
@@ -2263,12 +2269,10 @@
     }
     h += '</div>';
     if (!cl) {
-      h += '<p class="muted">Start a due diligence checklist for this deal from the master template. You can add, edit, and push items back later.</p>';
       h += '<button type="button" class="btn pri" data-dd="start" data-deal="' + esc(d.id) + '" data-tid="' + esc((tmpl && tmpl.id) || DD_TID) + '">Start checklist from template</button>';
       h += '</div>';
       return h;
     }
-    h += '<p class="muted small">Diligence to-dos from the dashboard now live in this list (LOI items stay on the dashboard). Work issues, comments, and next steps in the grid. New items you add here can be pushed to the master template.</p>';
     h += ddFlags(ddItemsOf(cl));
     h += ddFilters(ddItemsOf(cl));
     h += '<div id="dd-body" data-ddmode="deal" data-clid="' + esc(cl.id) + '">' + ddGrid(ddItemsOf(cl), 'dd_items', true) + '</div>';
@@ -2287,7 +2291,7 @@
     if (!id) {
       var n = S.dd_template_items.filter(function (i) { return i.template_id === tmpl.id; }).length;
       var used = S.dd_checklists.filter(function (c) { return c.template_id === tmpl.id; }).length;
-      return '<div class="hd"><div><div class="muted small">Workspace</div><h1>Templates</h1><p class="muted">Master lists you can start on a deal with one click. Items learned on a deal can be pushed back here.</p></div></div>' +
+      return '<div class="hd"><div><h1>Templates</h1></div></div>' +
         '<div class="card"><a class="tlink" href="#/templates/' + encodeURIComponent(tmpl.id) + '"><div class="t">' + esc(tmpl.name) + '</div>' +
         '<div class="muted small">' + n + ' items · used on ' + used + (used === 1 ? ' deal' : ' deals') + '</div></a></div>';
     }
@@ -2297,7 +2301,6 @@
       (tmpl.notes ? '<p class="muted" style="margin:6px 0 0">' + esc(tmpl.notes) + '</p>' : '') + '</div></div>';
     h += '<div class="card ddcard" id="dd-template">' + ddDatalist();
     h += '<div class="ch"><h2>Items</h2><span class="muted small">' + items.length + '</span></div>';
-    h += '<p class="muted small">This is the master list. Owner and due date are optional defaults for future deals.</p>';
     h += ddFlags(items);
     h += ddFilters(items);
     h += '<div id="dd-body" data-ddmode="tmpl" data-tid="' + esc(tmpl.id) + '">' + ddGrid(items, 'dd_template_items', false) + '</div>';
