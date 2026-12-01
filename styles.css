@@ -360,3 +360,31 @@ select.pill.gray{background-color:var(--graybg);color:var(--gray)}
   .ddowner,.ddmeta .date,.ddmeta .pill{flex:1;min-width:30%}
   .ddbar{width:64px}
 }
+
+/* Sites list: compact header, table fills leftover viewport, tighter rows */
+.stpage{display:flex;flex-direction:column;min-height:calc(100vh - 72px);min-height:calc(100dvh - 72px)}
+.stpage .sthd{margin-bottom:8px;align-items:center;gap:10px}
+.stpage .sthd h1{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0}
+.stpage .sthd .sub{margin-top:2px;font-size:13px}
+.stpill{display:inline-flex;align-items:center;font-size:11px;font-weight:600;letter-spacing:.01em;color:var(--tx3);background:var(--graybg);border:1px solid var(--line);border-radius:999px;padding:2px 8px;vertical-align:middle}
+.stcard{flex:1;min-height:0;display:flex;flex-direction:column}
+.stcard .rvtool{flex:none;padding:8px 12px}
+.st-body{flex:1;min-height:0;display:flex;flex-direction:column}
+.st-body .tbl-scroll{flex:1;min-height:0}
+.st-body .tbl-wrap{flex:1;min-height:280px}
+.st-body .rvpager{flex:none;padding:6px 12px}
+table.t.st-table th,table.t.st-table td{padding:3px 6px;line-height:1.25}
+table.t.st-table .col-site{line-height:1.25}
+table.t.st-table .col-site .muted{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:260px}
+table.t.st-table .rvchips{margin-top:1px;gap:3px;flex-wrap:nowrap;overflow:hidden;max-width:260px}
+table.t.st-table .seg.rvg button{min-width:28px;padding:2px 6px;font-size:11px}
+table.t.st-table .st-notes{min-width:140px;max-width:240px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tbl-wrap{max-height:calc(100vh - 200px);max-height:calc(100dvh - 200px)}
+@media (max-width:760px){
+  .stpage{min-height:calc(100vh - 128px);min-height:calc(100dvh - 128px)}
+  .tbl-wrap{max-height:calc(100vh - 160px);max-height:calc(100dvh - 160px)}
+  table.t.st-table .seg.rvg button{min-width:32px;padding:4px 7px}
+}
+
+.page.wide:has(.stpage){padding:12px 20px 16px}
+@media (max-width:760px){.page.wide:has(.stpage){padding:10px 12px 8px}}

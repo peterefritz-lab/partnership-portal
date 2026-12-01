@@ -169,6 +169,7 @@
   function parseMentions(body) {
     return S.members.filter(function (m) { return new RegExp('@' + m.display_name + '\\b', 'i').test(body); }).map(function (m) { return m.display_name; });
   }
+    function liveTodos() { return S.todos.filter(function (t) { return !t.archived_at; }); }
   function sortTodos(list) {
     return list.slice().sort(function (a, b) {
       if (a.done !== b.done) return a.done ? 1 : -1;
@@ -423,7 +424,7 @@
 
   // ---------------------------------------------------------------- views
   function vDash() {
-    var deals = activeDeals(), sites = activeSites(), open = S.todos.filter(function (t) { return !t.done; });
+    var deals = activeDeals(), sites = activeSites(), open = liveTodos().filter(function (t) { return !t.done; });
     var flagged = sites.filter(function (s) { return s.flagged; });
     var inScreen = sites.filter(function (s) { return s.status !== 'Pass'; });
     var cats = {}; inScreen.forEach(function (s) { var c = s.category || 'Added'; cats[c] = (cats[c] || 0) + 1; });
@@ -478,8 +479,8 @@
   }
 
   function vTodos() {
-    var list = sortTodos(S.todos.filter(function (t) { return ownerMatch(t.owner) && (S.todoShowDone || !t.done); }));
-    var doneN = S.todos.filter(function (t) { return t.done; }).length;
+    var list = sortTodos(liveTodos().filter(function (t) { return ownerMatch(t.owner) && (S.todoShowDone || !t.done); }));
+    var doneN = liveTodos().filter(function (t) { return t.done; }).length;
     return '<div class="hd"><div><h1>To-dos</h1><div class="sub">All deals and <a href="#/partnership">Partnership</a> items</div></div></div>' +
       '<div class="card"><div class="ch">' + ownerSeg() + '<div class="r"><label class="small muted" style="display:flex;gap:6px;align-items:center"><input type="checkbox" data-act="toggleDone"' + (S.todoShowDone ? ' checked' : '') + '> Show done (' + doneN + ')</label></div></div>' +
       list.map(todoRow).join('') + todoAdd(null, 'Partnership') + '</div>';
@@ -487,7 +488,7 @@
 
   function vPartnership() {
     var id = partnershipId(), row = S.partnership[0] || { id: id, notes: '' };
-    var td = sortTodos(S.todos.filter(function (t) { return isPartnershipTodo(t) && ownerMatch(t.owner) && (S.todoShowDone || !t.done); }));
+    var td = sortTodos(liveTodos().filter(function (t) { return isPartnershipTodo(t) && ownerMatch(t.owner) && (S.todoShowDone || !t.done); }));
     var files = S.files.filter(function (f) { return f.entity_type === 'partnership' && f.entity_id === id; });
     var h = '<div class="hd"><div><h1>Partnership</h1><div class="sub">Corporate-level items for both of you, not tied to one deal</div></div></div>';
     h += '<div class="grid g2"><div class="stack">';
@@ -508,7 +509,7 @@
     var deals = activeDeals();
     return '<div class="hd"><div><h1>Deals</h1></div><div class="r"><button class="btn pri" data-act="addDeal">+ Add deal</button></div></div><div class="stack">' +
       deals.map(function (d) {
-        var open = S.todos.filter(function (t) { return t.deal_id === d.id && !t.done; }).length;
+        var open = liveTodos().filter(function (t) { return t.deal_id === d.id && !t.done; }).length;
         return '<div class="card"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><div style="flex:1;min-width:180px"><a href="#/deal/' + esc(d.slug) + '"><h2>' + esc(d.name) + '</h2></a><div class="muted small">' + esc(d.location || '') + '</div><div class="small muted">' + open + ' open to-dos · ' + edtag(d) + '</div></div>' + pill('deals', d.id, 'status', d.status, DEAL_STATUS, 'Status') + '<a class="btn sm" href="#/deal/' + esc(d.slug) + '">Open</a></div></div>';
       }).join('') + '</div>';
   }
@@ -518,7 +519,7 @@
     if (!d) return '<div class="card">That deal was not found. <a href="#/deals">See all deals</a></div>';
     var terms = S.deal_terms.filter(function (t) { return t.deal_id === d.id; }).sort(function (a, b) { return a.sort - b.sort || String(a.created_at).localeCompare(b.created_at); });
     var ms = S.milestones.filter(function (m) { return m.deal_id === d.id; }).sort(function (a, b) { return a.sort - b.sort || String(a.created_at).localeCompare(b.created_at); });
-    var td = sortTodos(S.todos.filter(function (t) { return t.deal_id === d.id && ownerMatch(t.owner) && (S.todoShowDone || !t.done); }));
+    var td = sortTodos(liveTodos().filter(function (t) { return t.deal_id === d.id && ownerMatch(t.owner) && (S.todoShowDone || !t.done); }));
     var h = '<div class="hd"><div style="flex:1;min-width:260px"><div class="muted small"><a href="#/deals">Deals</a> &rsaquo;</div>' + inl('deals', d.id, 'name', d.name, { req: 1, h1: 1 }) +
       inl('deals', d.id, 'location', d.location, { ph: 'Location', cls: 'sub', multi: 1 }) + '</div>' +
       '<div class="r" style="flex-direction:column;align-items:flex-end"><div class="muted small">STATUS</div>' + pill('deals', d.id, 'status', d.status, DEAL_STATUS, 'Status') + edtag(d) + '</div></div>';
@@ -727,8 +728,8 @@
   function shell(body, r) {
     var deals = activeDeals();
     var nav = function (href, label, on, n) { return '<a href="' + href + '" class="' + (on ? 'on' : '') + '">' + esc(label) + (n != null ? '<span class="n">' + n + '</span>' : '') + '</a>'; };
-    var openT = S.todos.filter(function (t) { return !t.done; }).length;
-    var openP = S.todos.filter(function (t) { return isPartnershipTodo(t) && !t.done; }).length;
+    var openT = liveTodos().filter(function (t) { return !t.done; }).length;
+    var openP = liveTodos().filter(function (t) { return isPartnershipTodo(t) && !t.done; }).length;
     var side = '<aside class="side"><div class="logo"><i>AB</i>Partnership Portal</div><nav class="nav"><small>Workspace</small>' +
       nav('#/', 'Dashboard', r.v === 'dash') + nav('#/partnership', 'Partnership', r.v === 'partnership', openP) + nav('#/templates', 'Templates', r.v === 'templates') + nav('#/todos', 'To-dos', r.v === 'todos', openT) + nav('#/activity', 'Activity log', r.v === 'activity') +
       '<small>Deals</small>' + deals.map(function (d) { return nav('#/deal/' + encodeURIComponent(d.slug), d.name, r.v === 'deal' && r.slug === d.slug); }).join('') +
@@ -780,8 +781,8 @@
       var top = box.querySelector('.tbl-top'), wrap = box.querySelector('.tbl-wrap'), inner = box.querySelector('.tbl-top-inner');
       if (!top || !wrap || !inner) return;
       var size = function () {
-        var y = wrap.getBoundingClientRect().top, pad = window.innerWidth < 760 ? 96 : 28;
-        wrap.style.maxHeight = Math.max(200, Math.floor(window.innerHeight - y - pad)) + 'px';
+        var y = wrap.getBoundingClientRect().top, pad = window.innerWidth < 760 ? 72 : 12;
+        wrap.style.maxHeight = Math.max(360, Math.floor(window.innerHeight - y - pad)) + 'px';
         var num = wrap.querySelector('th.col-num');
         var left = num ? num.offsetWidth : 0;
         wrap.querySelectorAll('.col-site').forEach(function (el) { el.style.left = left + 'px'; });
@@ -1556,7 +1557,7 @@
       '<td class="n">' + (m.acres != null && m.acres !== '' ? esc(Number(m.acres).toFixed(2)) : '') + '</td>' +
       '<td class="n">' + esc(m.units == null ? '' : m.units) + '</td>' +
       '<td>' + stGradeSeg(m) + '</td><td>' + stStatusSel(m) + '</td><td>' + stPriSel(m) + '</td>' +
-      '<td style="min-width:200px;max-width:280px">' + esc((m.notes || '').slice(0, 160)) + ((m.notes || '').length > 160 ? '...' : '') + '</td>' +
+      '<td class="st-notes" title="' + esc(m.notes || '') + '">' + esc((m.notes || '').slice(0, 120)) + ((m.notes || '').length > 120 ? '...' : '') + '</td>' +
       '<td><a class="btn sm" href="' + esc(m.href) + '">Open' + (nc ? ' · ' + nc : '') + '</a></td></tr>';
   }
   function stBody() {
@@ -1590,13 +1591,12 @@
     var cityOpts = [['_target', 'Target markets (San Marcos, Vista, Carlsbad, Escondido)']].concat(Object.keys(cities).sort().map(function (c) {
       return [c, (c === 'Unincorporated San Diego County' ? 'Unincorporated County' : c) + ' (' + cities[c] + ')'];
     }));
-    var h = '<div class="rvpreview">Preview: only you can see Sites. Brad still has Site Screening and the shared map for the existing screening list. He does not see this queue, and nothing is emailed or notified, until you turn this on for him.</div>' +
-      '<div class="hd"><div><h1>Sites</h1><div class="sub">' + st.total.toLocaleString() + ' sites (screening queue plus any Site Screening sites not already in that list). Graded ' + st.graded +
-      ' (A ' + st.by.A + ' · B ' + st.by.B + ' · C ' + st.by.C + ' · D ' + (st.by.D || 0) + ' · Pass ' + st.by.Pass + '). Grade, status, priority, notes, owner contact and comments sync with the shared map.</div></div>' +
+    var h = '<div class="stpage"><div class="hd sthd"><div><h1>Sites <span class="stpill" title="Only you can see Sites. Brad still has Site Screening and the shared map for the existing list. Nothing is emailed.">Preview, only you</span></h1>' +
+      '<div class="sub">' + st.total.toLocaleString() + ' sites · A ' + st.by.A + ' · B ' + st.by.B + ' · C ' + st.by.C + ' · D ' + (st.by.D || 0) + ' · Pass ' + st.by.Pass + '</div></div>' +
       '<div class="r"><div class="seg rvview">' + [['', 'All'], ['ungraded', 'Not graded (' + (st.total - st.graded) + ')'], ['ab', 'A or B (' + (st.by.A + st.by.B) + ')'], ['pursue', 'Pursue and up'], ['screening', 'On Site Screening']].map(function (v) {
         return '<button data-st="view" data-v="' + v[0] + '" class="' + (f.view === v[0] ? 'on' : '') + '">' + v[1] + '</button>';
       }).join('') + '</div></div></div>' +
-      '<div class="card" style="padding:0;overflow:hidden"><div class="toolbar rvtool">' +
+      '<div class="card stcard" style="padding:0;overflow:hidden"><div class="toolbar rvtool">' +
       '<input class="search" data-stf="q" placeholder="Search APN, address, site ID, notes" value="' + esc(f.q) + '" inputmode="search">' +
       stSel('city', 'All cities', cityOpts) +
       stSel('grade', 'Any grade', [['_none', 'Not graded']].concat(ST_GRADES.map(function (g) { return [g, 'Grade ' + g]; }))) +
@@ -1604,7 +1604,7 @@
       stSel('priority', 'Any priority', [['_none', 'No priority']].concat(PRIORITY.map(function (x) { return [x, x]; }))) +
       stSel('flag', 'All flags', [['zoning', 'Zoning review'], ['slope', 'Steep slope'], ['qc', 'QC note'], ['owner', 'Owner type'], ['_none', 'No flags']]) +
       '<button class="btn sm link" data-st="clear">Clear filters</button></div>' +
-      '<div id="st-body">' + stBody() + '</div></div>';
+      '<div id="st-body" class="st-body">' + stBody() + '</div></div></div>';
     return h;
   }
 
