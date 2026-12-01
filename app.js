@@ -770,7 +770,7 @@
 
   function isEditing() {
     var a = document.activeElement;
-    return !!(a && root.contains(a) && (a.tagName === 'TEXTAREA' || (a.tagName === 'INPUT' && !/checkbox|date/.test(a.type))) && !a.hasAttribute('data-filter') && !a.hasAttribute('data-gsearch'));
+    return !!(a && root.contains(a) && (a.tagName === 'TEXTAREA' || (a.tagName === 'INPUT' && !/checkbox|date/.test(a.type))) && !a.hasAttribute('data-filter') && !a.hasAttribute('data-gsearch') && !a.hasAttribute('data-ddf') && !a.hasAttribute('data-stf'));
   }
   function render() {
     if (S.me && S.loaded && isEditing()) { pending = true; return; }
