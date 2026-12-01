@@ -139,7 +139,8 @@
   function dealById(id) { return S.deals.find(function (d) { return d.id === id; }); }
   function siteById(id) { return S.sites.find(function (s) { return s.id === id; }); }
   function activeDeals() { return S.deals.filter(function (d) { return !d.archived_at; }).sort(function (a, b) { return (a.sort - b.sort) || String(a.name).localeCompare(b.name); }); }
-  function activeSites() { return S.sites.filter(function (s) { return !s.archived_at; }); }
+  function activeSites() { return S.sites.filter(function (s) { return !s.archived_at && !s.preview_only; }); }
+  function allLiveSites() { return S.sites.filter(function (s) { return !s.archived_at; }); }
   function provider(u) {
     u = String(u || '').toLowerCase();
     if (/drive\.google\.com|docs\.google\.com/.test(u)) return 'drive';
@@ -260,6 +261,13 @@
   function trackPresence() { if (presChan) try { presChan.track({ name: S.me.display_name, view: viewName(), at: Date.now() }); } catch (e) { } }
   function stopRealtime() { try { if (dbChan) sb.removeChannel(dbChan); if (presChan) sb.removeChannel(presChan); } catch (e) { } dbChan = presChan = null; S.live = false; }
 
+  function stRedirectSites(kind, key) {
+    var dest = '#/sites' + (key ? '/' + encodeURIComponent(key) : '');
+    if ((location.hash || '') !== dest) {
+      try { history.replaceState(null, '', dest); } catch (e) { location.hash = dest; }
+    }
+    return { v: 'sites', kind: kind, key: key };
+  }
   // ---------------------------------------------------------------- routing
   function route() {
     var h = location.hash.replace(/^#\/?/, '');
@@ -270,16 +278,23 @@
       case 'deals': return { v: 'deals' };
       case 'todos': return { v: 'todos' };
       case 'partnership': return { v: 'partnership' };
-      case 'screening': return { v: 'screening', code: p[1] || null };
-      case 'activity': return { v: 'activity' };
-      case 'review': return { v: 'review', key: p[1] || null };
+      case 'sites':
+        if (p[1] === 'portal') return { v: 'sites', kind: 'portal', key: p[2] || null };
+        return { v: 'sites', kind: 'review', key: p[1] || null };
+      case 'screening':
+        if (S.rvOn) return stRedirectSites('from-screening', p[1] || null);
+        return { v: 'screening', code: p[1] || null };
+      case 'activity': return { v: 'activity', focus: p[1] || null, focusKey: p[2] || null };
+      case 'review':
+        if (S.rvOn) return stRedirectSites('review', p[1] || null);
+        return { v: 'review', key: p[1] || null };
       default: return { v: 'dash' };
     }
   }
   function viewName() {
     var r = route();
     if (r.v === 'deal') { var d = S.deals.find(function (x) { return x.slug === r.slug; }); return d ? d.name : 'a deal'; }
-    if (r.v === 'screening' || r.v === 'review') return r.code ? 'site ' + r.code : 'Screening';
+    if (r.v === 'screening' || r.v === 'review' || r.v === 'sites') return (r.key || r.code) ? 'site ' + (r.key || r.code) : 'Screening';
     return { dash: 'Dashboard', deals: 'Deals', todos: 'To-dos', partnership: 'Partnership', activity: 'Activity' }[r.v] || 'the portal';
   }
   function partnershipId() {
@@ -287,6 +302,10 @@
   }
   function isPartnershipTodo(t) {
     return !t.deal_id && (!t.area || t.area === 'Partnership');
+  }
+  function viewActivityLink(kind, key) {
+    var href = kind === 'partnership' ? '#/activity/partnership' : '#/activity/' + encodeURIComponent(kind) + '/' + encodeURIComponent(key || '');
+    return '<div class="actlink"><a href="' + href + '">View activity</a></div>';
   }
 
   // ---------------------------------------------------------------- components
@@ -337,7 +356,7 @@
   }
   function activityLink(a) {
     if (a.parent_type === 'deal') { var d = dealById(a.parent_id); return d ? '#/deal/' + d.slug : ''; }
-    if (a.parent_type === 'site') { var s = siteById(a.parent_id); return s ? '#/screening/' + encodeURIComponent(s.code) : ''; }
+    if (a.parent_type === 'site') { var s = siteById(a.parent_id); if (!s) return ''; return S.rvOn ? stHrefForPortal(s) : '#/screening/' + encodeURIComponent(s.code); }
     if (a.parent_type === 'partnership') return '#/partnership';
     if (a.entity_type === 'todo') return '#/todos';
     return '';
@@ -415,12 +434,12 @@
       .sort(function (a, b) { return String(b.created_at).localeCompare(String(a.created_at)); });
     var unread = mentions.filter(function (c) { return new Date(c.created_at).getTime() > seen; }).length;
     var h = '<div class="hd"><div><h1>' + greet + ', ' + esc(me) + '</h1><div class="sub">' + esc(DOW[new Date().getDay()] + ', ' + fmtDate(todayISO())) + ' · everything here is editable by both of you</div></div>' +
-      '<div class="r"><a class="btn" href="#/todos">+ Add to-do</a><a class="btn" href="#/screening" data-act="openAddSite">+ Add site</a><button class="btn pri" data-act="addDeal">+ Add deal</button></div></div>';
+      '<div class="r"><a class="btn" href="#/todos">+ Add to-do</a><a class="btn" href="' + (S.rvOn ? '#/sites' : '#/screening') + '" data-act="openAddSite">+ Add site</a><button class="btn pri" data-act="addDeal">+ Add deal</button></div></div>';
     h += '<div class="grid g4" style="margin-bottom:16px">' +
       '<a class="card met" href="#/deals"><div class="l">Active deals</div><div class="v">' + deals.length + '</div><div class="d">' + esc(deals.map(function (d) { return d.name + (d.status ? ' · ' + d.status : ''); }).join('; ')) + '</div></a>' +
-      '<a class="card met" href="#/screening"><div class="l">Sites in screening</div><div class="v">' + inScreen.length + '</div><div class="d">' + esc(Object.keys(cats).map(function (k) { return cats[k] + ' ' + k.toLowerCase(); }).join(' · ')) + '</div></a>' +
+      '<a class="card met" href="' + (S.rvOn ? '#/sites' : '#/screening') + '"><div class="l">Sites in screening</div><div class="v">' + inScreen.length + '</div><div class="d">' + esc(Object.keys(cats).map(function (k) { return cats[k] + ' ' + k.toLowerCase(); }).join(' · ')) + '</div></a>' +
       '<a class="card met" href="#/todos"><div class="l">Open to-dos</div><div class="v">' + open.length + '</div><div class="d">' + esc(Object.keys(byOwner).map(function (k) { return k + ' ' + byOwner[k]; }).join(' · ')) + '</div></a>' +
-      '<a class="card met" href="#/screening" data-act="showFlagged"><div class="l">Flagged: Look at this</div><div class="v">' + flagged.length + '</div><div class="d">' + esc(flagged.slice(0, 3).map(function (s) { return s.code + ' ' + (s.jurisdiction || ''); }).join(' · ')) + '</div></a></div>';
+      '<a class="card met" href="' + (S.rvOn ? '#/sites' : '#/screening') + '" data-act="showFlagged"><div class="l">Flagged: Look at this</div><div class="v">' + flagged.length + '</div><div class="d">' + esc(flagged.slice(0, 3).map(function (s) { return s.code + ' ' + (s.jurisdiction || ''); }).join(' · ')) + '</div></a></div>';
     h += '<div class="grid g2"><div class="stack">';
     h += '<div class="card"><div class="ch"><h2>Upcoming dates</h2><div class="r"><button class="btn link" data-act="addDate">+ Add date</button></div></div>' +
       dates.map(function (k) {
@@ -466,7 +485,6 @@
   function vPartnership() {
     var id = partnershipId(), row = S.partnership[0] || { id: id, notes: '' };
     var td = sortTodos(S.todos.filter(function (t) { return isPartnershipTodo(t) && ownerMatch(t.owner) && (S.todoShowDone || !t.done); }));
-    var act = S.activity.filter(function (a) { return a.parent_type === 'partnership'; }).slice(0, 20);
     var files = S.files.filter(function (f) { return f.entity_type === 'partnership' && f.entity_id === id; });
     var h = '<div class="hd"><div><h1>Partnership</h1><div class="sub">Corporate-level items for both of you, not tied to one deal</div></div></div>';
     h += '<div class="grid g2"><div class="stack">';
@@ -478,8 +496,8 @@
     h += '<div class="card"><div class="ch"><h2>Files (links)</h2></div>';
     if (!files.length) h += '<p class="muted small" style="margin:0 0 8px">No partnership links yet. Paste a Drive or SharePoint link here, such as a co-GP NDA or term sheet. None are stored on the portal today.</p>';
     h += filesBlock('partnership', id) + '</div>';
-    if (act.length) h += '<div class="card"><div class="ch"><h2>Partnership activity</h2></div>' + feed(act) + '</div>';
     h += '</div></div>';
+    h += viewActivityLink('partnership');
     return h;
   }
 
@@ -498,7 +516,6 @@
     var terms = S.deal_terms.filter(function (t) { return t.deal_id === d.id; }).sort(function (a, b) { return a.sort - b.sort || String(a.created_at).localeCompare(b.created_at); });
     var ms = S.milestones.filter(function (m) { return m.deal_id === d.id; }).sort(function (a, b) { return a.sort - b.sort || String(a.created_at).localeCompare(b.created_at); });
     var td = sortTodos(S.todos.filter(function (t) { return t.deal_id === d.id && ownerMatch(t.owner) && (S.todoShowDone || !t.done); }));
-    var act = S.activity.filter(function (a) { return a.parent_type === 'deal' && a.parent_id === d.id; }).slice(0, 10);
     var h = '<div class="hd"><div style="flex:1;min-width:260px"><div class="muted small"><a href="#/deals">Deals</a> &rsaquo;</div>' + inl('deals', d.id, 'name', d.name, { req: 1, h1: 1 }) +
       inl('deals', d.id, 'location', d.location, { ph: 'Location', cls: 'sub', multi: 1 }) + '</div>' +
       '<div class="r" style="flex-direction:column;align-items:flex-end"><div class="muted small">STATUS</div>' + pill('deals', d.id, 'status', d.status, DEAL_STATUS, 'Status') + edtag(d) + '</div></div>';
@@ -520,9 +537,9 @@
     h += '<div class="card"><div class="ch"><h2>Notes</h2><div class="r">' + edtag(d) + '</div></div>' + inl('deals', d.id, 'notes', d.notes, { multi: 1, ph: 'Shared notes', style: 'min-height:120px' }) + '</div>';
     h += '<div class="card"><div class="ch"><h2>Comments</h2></div>' + commentsBlock('deal', d.id) + '</div>';
     h += '<div class="card"><div class="ch"><h2>Files (links)</h2></div>' + filesBlock('deal', d.id) + '</div>';
-    if (act.length) h += '<div class="card"><div class="ch"><h2>Deal activity</h2></div>' + feed(act) + '</div>';
     h += '<div style="text-align:right"><button class="btn sm danger" data-act="archiveDeal" data-id="' + esc(d.id) + '">Archive deal</button></div>';
     h += '</div></div>';
+    h += viewActivityLink('deal', d.slug);
     return h;
   }
 
@@ -561,18 +578,18 @@
           '<div class="row">' + flagBtn(s) + '<button class="btn sm" data-act="openSite" data-code="' + esc(s.code) + '">&#128172; ' + (n || 'Comment') + '</button>' + edtag(s) + '</div></div>';
       }).join('') + '</div>';
     }
-    return '<div class="tbl-wrap"><table class="t"><thead><tr><th>#</th><th>Site</th><th style="text-align:right">Acres</th><th style="text-align:right">Units</th><th>Screen</th><th>Status</th><th>Priority</th><th>Owner</th><th>Contact</th><th>Notes</th><th>Flag</th><th></th><th>Edited</th></tr></thead><tbody>' +
+    return '<div class="tbl-scroll"><div class="tbl-top" aria-hidden="true"><div class="tbl-top-inner"></div></div><div class="tbl-wrap"><table class="t"><thead><tr><th class="col-num">#</th><th class="col-site">Site</th><th style="text-align:right">Acres</th><th style="text-align:right">Units</th><th>Screen</th><th>Status</th><th>Priority</th><th>Owner</th><th>Contact</th><th>Notes</th><th>Flag</th><th></th><th>Edited</th></tr></thead><tbody>' +
       list.map(function (s) {
         var n = commentCount('site', s.id);
-        return '<tr class="' + (s.flagged ? 'flagged' : '') + '"><td class="n muted">' + esc(s.rank == null ? '' : s.rank) + '</td>' +
-          '<td style="min-width:110px"><button class="site-link" data-act="openSite" data-code="' + esc(s.code) + '">' + esc(s.code) + '</button><div class="muted small">' + esc(s.jurisdiction || '') + '</div></td>' +
+        return '<tr class="' + (s.flagged ? 'flagged' : '') + '"><td class="n muted col-num">' + esc(s.rank == null ? '' : s.rank) + '</td>' +
+          '<td class="col-site" style="min-width:110px"><button class="site-link" data-act="openSite" data-code="' + esc(s.code) + '">' + esc(s.code) + '</button><div class="muted small">' + esc(s.jurisdiction || '') + '</div></td>' +
           '<td class="n">' + (s.acres != null ? esc(Number(s.acres).toFixed(2)) : '') + '</td><td class="n">' + esc(s.est_units == null ? '' : s.est_units) + '</td>' +
           '<td>' + catChip(s.category) + '</td>' +
           '<td>' + pill('sites', s.id, 'status', s.status, SITE_STATUS, 'Status') + '</td><td>' + pill('sites', s.id, 'priority', s.priority, PRIORITY, 'Priority') + '</td><td>' + box('sites', s.id, 'owner', s.owner, ownerOpts(), 'Owner') + '</td>' +
           '<td style="min-width:150px;max-width:200px">' + inl('sites', s.id, 'contact', s.contact, { multi: 1, ph: '+ add contact', cls: 'small' }) + '</td>' +
           '<td style="min-width:220px;max-width:320px">' + inl('sites', s.id, 'notes', s.notes, { multi: 1, ph: '+ add notes', cls: 'small' }) + '</td>' +
           '<td>' + flagBtn(s) + '</td><td><button class="btn sm link cmt" data-act="openSite" data-code="' + esc(s.code) + '">&#128172; ' + (n || 'Add') + '</button></td><td>' + edtag(s).replace('Last edited by ', '') + '</td></tr>';
-      }).join('') + '</tbody></table></div>';
+      }).join('') + '</tbody></table></div></div>';
   }
   function filterSelect(k, all, noneLabel, list) {
     var f = S.f;
@@ -616,7 +633,6 @@
     var list = filteredSites(), i = list.findIndex(function (x) { return x.id === s.id; });
     var prev = i > 0 ? list[i - 1].code : null, next = i >= 0 && i < list.length - 1 ? list[i + 1].code : null;
     var parcels = S.site_parcels.filter(function (p) { return p.site_id === s.id; });
-    var hist = S.activity.filter(function (a) { return a.parent_type === 'site' && a.parent_id === s.id; }).slice(0, 15);
     var h = '<div class="scrim" data-act="closeSite"></div><div class="drawer" id="drawer">';
     h += '<div style="display:flex;gap:10px;align-items:flex-start"><div style="flex:1;min-width:0"><div class="muted small">Site' + (s.rank ? ' · rank ' + esc(s.rank) : '') + (s.source === 'map' ? ' · added from the map' : '') + '</div>' +
       inl('sites', s.id, 'code', s.code, { req: 1, h1: 1 }) + inl('sites', s.id, 'jurisdiction', s.jurisdiction, { ph: 'Jurisdiction', cls: 'sub' }) + '</div>' +
@@ -642,13 +658,31 @@
       (CFG.reviewMapUrl ? '<a class="btn sm" target="_blank" rel="noopener noreferrer" href="' + esc(mapLink(s, CFG.reviewMapUrl)) + '">Open on review map &#8599;</a>' : '') + '</div></div>';
     h += '<div class="sec"><h3>Files</h3>' + folderRow('sites', s) + '<div style="margin-top:6px">' + filesBlock('site', s.id) + '</div></div>';
     h += '<div class="sec"><h3>Comments</h3>' + commentsBlock('site', s.id) + '</div>';
-    if (hist.length) h += '<div class="sec"><h3>Change history</h3>' + hist.map(function (a) { return '<div class="tl"><span>' + describe(a) + ', ' + esc(ago(a.at)) + '</span></div>'; }).join('') + '</div>';
     h += '<div style="text-align:right"><button class="btn sm danger" data-act="archiveSite" data-id="' + esc(s.id) + '">Archive site</button></div>';
+    h += viewActivityLink('site', s.code);
     return h + '</div>';
   }
   function vActivity() {
+    var r = route();
     var list = S.activity.filter(function (a) { return S.actFilter === 'All' || a.actor === S.actFilter; });
-    return '<div class="hd"><div><h1>Activity log</h1><div class="sub">Every change either of you makes, newest first</div></div></div><div class="card"><div class="ch"><div class="seg">' +
+    var sub = 'Every change either of you makes, newest first';
+    var back = '';
+    if (r.focus === 'deal' && r.focusKey) {
+      var d = S.deals.find(function (x) { return x.slug === r.focusKey; });
+      list = list.filter(function (a) { return a.parent_type === 'deal' && d && a.parent_id === d.id; });
+      sub = 'Activity for ' + (d ? d.name : r.focusKey);
+      back = '<a class="btn link" href="#/activity">All activity</a>';
+    } else if (r.focus === 'site' && r.focusKey) {
+      var st = S.sites.find(function (x) { return x.code === r.focusKey; });
+      list = list.filter(function (a) { return a.parent_type === 'site' && st && a.parent_id === st.id; });
+      sub = 'Activity for site ' + r.focusKey;
+      back = '<a class="btn link" href="#/activity">All activity</a>';
+    } else if (r.focus === 'partnership') {
+      list = list.filter(function (a) { return a.parent_type === 'partnership'; });
+      sub = 'Activity for Partnership';
+      back = '<a class="btn link" href="#/activity">All activity</a>';
+    }
+    return '<div class="hd"><div><h1>Activity log</h1><div class="sub">' + esc(sub) + '</div></div>' + (back ? '<div class="r">' + back + '</div>' : '') + '</div><div class="card"><div class="ch"><div class="seg">' +
       ['All'].concat(S.members.map(function (m) { return m.display_name; })).map(function (o) { return '<button data-act="actFilter" data-v="' + esc(o) + '" class="' + (S.actFilter === o ? 'on' : '') + '">' + esc(o) + '</button>'; }).join('') +
       '</div></div>' + feed(list.slice(0, 400)) + '</div>';
   }
@@ -694,12 +728,12 @@
     var side = '<aside class="side"><div class="logo"><i>AB</i>Partnership Portal</div><nav class="nav"><small>Workspace</small>' +
       nav('#/', 'Dashboard', r.v === 'dash') + nav('#/partnership', 'Partnership', r.v === 'partnership', openP) + nav('#/todos', 'To-dos', r.v === 'todos', openT) + nav('#/activity', 'Activity log', r.v === 'activity') +
       '<small>Deals</small>' + deals.map(function (d) { return nav('#/deal/' + encodeURIComponent(d.slug), d.name, r.v === 'deal' && r.slug === d.slug); }).join('') +
-      '<button class="add" data-act="addDeal">+ Add deal</button><small>Screening</small>' + nav('#/screening', 'Site screening', r.v === 'screening', activeSites().length) + (S.rvOn ? nav('#/review', 'Site review (preview)', r.v === 'review', S.rvLoaded ? S.review_sites.length : null) : '') + '</nav>' +
+      '<button class="add" data-act="addDeal">+ Add deal</button><small>Screening</small>' + (S.rvOn ? nav('#/sites', 'Sites', r.v === 'sites' || r.v === 'review' || r.v === 'screening', (S.rvLoaded ? S.review_sites.length : null)) : nav('#/screening', 'Site screening', r.v === 'screening', activeSites().length)) + '</nav>' +
       '<div class="me">' + av(S.me.display_name) + '<div><div class="t">' + esc(S.me.full_name || S.me.display_name) + '</div><div class="s"><button data-act="signOut">Sign out</button></div></div></div></aside>';
     var tab = function (href, ic, label, on) { return '<a href="' + href + '" class="' + (on ? 'on' : '') + '"><i>' + ic + '</i>' + label + '</a>'; };
-    var tabbar = '<nav class="tabbar">' + tab('#/', '&#8962;', 'Home', r.v === 'dash') + tab('#/todos', '&#9745;', 'To-dos', r.v === 'todos') + tab('#/deals', '&#9776;', 'Deals', r.v === 'deals' || r.v === 'deal') + tab('#/partnership', '&#128188;', 'Partnership', r.v === 'partnership') + tab('#/screening', '&#9873;', 'Screening', r.v === 'screening') + (S.rvOn ? tab('#/review', '&#9733;', 'Review', r.v === 'review') : '') + tab('#/activity', '&#128172;', 'Activity', r.v === 'activity') + '</nav>';
+    var tabbar = '<nav class="tabbar">' + tab('#/', '&#8962;', 'Home', r.v === 'dash') + tab('#/todos', '&#9745;', 'To-dos', r.v === 'todos') + tab('#/deals', '&#9776;', 'Deals', r.v === 'deals' || r.v === 'deal') + tab('#/partnership', '&#128188;', 'Partnership', r.v === 'partnership') + (S.rvOn ? tab('#/sites', '&#9873;', 'Sites', r.v === 'sites' || r.v === 'review' || r.v === 'screening') : tab('#/screening', '&#9873;', 'Screening', r.v === 'screening')) + tab('#/activity', '&#128172;', 'Activity', r.v === 'activity') + '</nav>';
     return '<div class="app">' + side + '<div class="main"><div class="top"><input class="search" data-gsearch placeholder="Search sites, APN, notes (Enter)" value=""><div class="pres" id="pres">' + statusHtml() + '</div></div>' +
-      '<div class="page' + (r.v === 'screening' || r.v === 'review' ? ' wide' : '') + '">' + body + '</div></div>' + tabbar + '</div>';
+      '<div class="page' + (r.v === 'screening' || r.v === 'review' || r.v === 'sites' ? ' wide' : '') + '">' + body + '</div></div>' + tabbar + '</div>';
   }
 
   function isEditing() {
@@ -721,6 +755,7 @@
       else if (r.v === 'deals') body = vDeals();
       else if (r.v === 'todos') body = vTodos();
       else if (r.v === 'partnership') body = vPartnership();
+      else if (r.v === 'sites') body = vSites(r);
       else if (r.v === 'screening') body = vScreening(r.code);
       else if (r.v === 'activity') body = vActivity();
       else if (r.v === 'review') body = vReview(r.key);
@@ -731,8 +766,43 @@
     var dr2 = document.getElementById('drawer'); if (dr2 && drScroll) dr2.scrollTop = drScroll;
     root.querySelectorAll('textarea.inl').forEach(grow);
     var sc = document.getElementById('site-count'); if (sc) sc.textContent = filteredSites().length + ' shown';
+    bindWideTables();
   }
   function grow(el) { el.style.height = 'auto'; el.style.height = (el.scrollHeight + 2) + 'px'; }
+  function bindWideTables() {
+    if (!root) return;
+    root.querySelectorAll('.tbl-scroll').forEach(function (box) {
+      var top = box.querySelector('.tbl-top'), wrap = box.querySelector('.tbl-wrap'), inner = box.querySelector('.tbl-top-inner');
+      if (!top || !wrap || !inner) return;
+      var size = function () {
+        var y = wrap.getBoundingClientRect().top, pad = window.innerWidth < 760 ? 96 : 28;
+        wrap.style.maxHeight = Math.max(200, Math.floor(window.innerHeight - y - pad)) + 'px';
+        var num = wrap.querySelector('th.col-num');
+        var left = num ? num.offsetWidth : 0;
+        wrap.querySelectorAll('.col-site').forEach(function (el) { el.style.left = left + 'px'; });
+        var main = wrap.querySelector('.rvrow .rvmain');
+        if (main) {
+          var rank = wrap.querySelector('.rvrow .rvrank');
+          var r = rank ? rank.getBoundingClientRect().width : 0;
+          wrap.querySelectorAll('.rvrow .rvmain').forEach(function (el) { el.style.left = Math.round(r) + 'px'; });
+        }
+        inner.style.width = wrap.scrollWidth + 'px';
+        top.style.display = wrap.scrollWidth > wrap.clientWidth + 1 ? '' : 'none';
+        top.scrollLeft = wrap.scrollLeft;
+      };
+      var lock = false;
+      top.onscroll = function () { if (lock) return; lock = true; wrap.scrollLeft = top.scrollLeft; lock = false; };
+      wrap.onscroll = function () { if (lock) return; lock = true; top.scrollLeft = wrap.scrollLeft; lock = false; };
+      size();
+      if (box._ro) try { box._ro.disconnect(); } catch (e) { }
+      if (typeof ResizeObserver === 'function') {
+        box._ro = new ResizeObserver(size);
+        box._ro.observe(wrap);
+        if (wrap.firstElementChild) box._ro.observe(wrap.firstElementChild);
+      }
+    });
+  }
+
   document.addEventListener('focusout', function () { setTimeout(function () { if (pending && !isEditing()) render(); }, 30); });
 
   // ---------------------------------------------------------------- editing events
@@ -815,7 +885,7 @@
   });
   function updateSitesBody() {
     var b = document.getElementById('sites-body'); if (!b) return;
-    b.innerHTML = sitesBody(); b.querySelectorAll('textarea.inl').forEach(grow);
+    b.innerHTML = sitesBody(); b.querySelectorAll('textarea.inl').forEach(grow); if (typeof bindWideTables === 'function') bindWideTables();
     var sc = document.getElementById('site-count'); if (sc) sc.textContent = filteredSites().length + ' shown';
   }
   function mentionPopup(el) {
@@ -875,7 +945,7 @@
   var RV_PAGE = 50;
   var RV_TARGET = ['San Marcos', 'Vista', 'Carlsbad', 'Escondido'];
   var RV_OWNER = { religious: 'church', hoa: 'HOA', public: 'public agency', school: 'school', utility: 'utility', nonprofit_club: 'club' };
-  var RV_LIST_COLS = 'id,site_key,review_rank,tool_rank,qc_rank,qc_class,qc_reason,jurisdiction,juris_code,community,address,apns,acres,est_units,zones,tool_status,potential,owner_bucket,owner_type,flag_zoning,flag_slope,slope_pct,qc_note,flags_text,lat,lon,source,in_default_view,status,deal_id,grade,grade_note,graded_by,graded_at,updated_at,updated_by';
+  var RV_LIST_COLS = 'id,site_key,review_rank,tool_rank,qc_rank,qc_class,qc_reason,jurisdiction,juris_code,community,address,apns,acres,est_units,zones,tool_status,potential,owner_bucket,owner_type,flag_zoning,flag_slope,slope_pct,qc_note,flags_text,lat,lon,source,in_default_view,status,deal_id,grade,grade_note,graded_by,graded_at,priority,assigned_to,notes,contact_name,contact_phone,contact_email,mailing_address,contact_notes,updated_at,updated_by';
   S.rvOn = false; S.rvLoaded = false; S.rvLoading = false;
   S.review_sites = []; S.rvComments = []; S.rvHist = {}; S.rvFacts = {};
   S.rvf = { q: '', city: '', grade: '', status: '', flag: '', view: '', page: 1 };
@@ -1030,7 +1100,9 @@
     if (S.rvf.page < 1) S.rvf.page = 1;
     var page = S.rvf.page, slice = list.slice((page - 1) * RV_PAGE, page * RV_PAGE);
     var h = rvPager(list.length, page, pages);
-    h += slice.length ? '<div class="rvlist">' + slice.map(rvRow).join('') + '</div>' : '<div style="padding:18px" class="muted">No sites match these filters.</div>';
+    var rows = slice.length ? '<div class="rvlist">' + slice.map(rvRow).join('') + '</div>' : '<div style="padding:18px" class="muted">No sites match these filters.</div>';
+    if (slice.length && window.innerWidth >= 760) rows = '<div class="tbl-scroll"><div class="tbl-top" aria-hidden="true"><div class="tbl-top-inner"></div></div><div class="tbl-wrap">' + rows + '</div></div>';
+    h += rows;
     h += rvPager(list.length, page, pages);
     return h;
   }
@@ -1071,6 +1143,7 @@
   function rvUpdateBody() {
     var b = document.getElementById('rv-body'); if (!b) { render(); return; }
     b.innerHTML = rvBody();
+    if (typeof bindWideTables === 'function') bindWideTables();
   }
 
   // ------------------------------------------------ detail view
@@ -1174,9 +1247,10 @@
         '<div class="muted small" style="margin-top:6px">Note: Active Deals is visible to Brad when he signs in. Site Review itself stays hidden.</div></div>';
     } else h += '<div class="muted small" style="margin-top:8px">Set Pursue to roll it into Active Deals.</div>';
     h += '</div>';
-    // history
-    h += '<div class="card o6"><div class="ch"><h2>Change history</h2></div>' + (S.rvHist[s.id] === 'loading' ? '<div class="muted">Loading...</div>' : hist.length ? hist.map(rvHistLine).join('') : '<div class="muted small">No changes yet.</div>') +
-      '<div class="muted small" style="margin-top:6px">Facts loaded ' + esc(ago(s.updated_at)) + '.</div></div>';
+    // history: collapsed and muted at the bottom (phone order o6 is last)
+    h += '<details class="card o6 rvhist"><summary class="ch"><h2>Change history</h2><span class="muted small">' + (hist.length ? hist.length + (hist.length === 1 ? ' entry' : ' entries') : 'No changes yet') + '</span></summary>' +
+      (S.rvHist[s.id] === 'loading' ? '<div class="muted">Loading...</div>' : hist.length ? hist.map(rvHistLine).join('') : '<div class="muted small">No changes yet.</div>') +
+      '<div class="muted small" style="margin-top:6px">Facts loaded ' + esc(ago(s.updated_at)) + '.</div></details>';
     h += '</div></div>';
     return h;
   }
@@ -1232,7 +1306,7 @@
     if (a === 'grade') { var gs = S.review_sites.find(function (x) { return x.id === id; }); if (gs) rvSaveGrade(id, { grade: gs.grade === v ? null : v }); }
     else if (a === 'clearGrade') rvSaveGrade(id, { grade: null });
     else if (a === 'status') rvUpdateSite(id, { status: v });
-    else if (a === 'page') { S.rvf.page = +v; rvUpdateBody(); var t = document.querySelector('.rvtool'); if (t) t.scrollIntoView({ block: 'start' }); }
+    else if (a === 'page') { if (route().v === 'sites') return; S.rvf.page = +v; rvUpdateBody(); var t = document.querySelector('.rvtool'); if (t) t.scrollIntoView({ block: 'start' }); }
     else if (a === 'view') { S.rvf.view = v; S.rvf.page = 1; render(); }
     else if (a === 'clear') { S.rvf = { q: '', city: '', grade: '', status: '', flag: '', view: '', page: 1 }; render(); }
     else if (a === 'makeDeal') rvMakeDeal(id);
@@ -1267,12 +1341,425 @@
     if (el.hasAttribute && el.hasAttribute('data-rvcompose') && e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); var k = el.getAttribute('data-rvcompose'); rvPost(k === 'new' ? null : k); }
   });
 
+  // ---------------------------------------------------------------- Sites (merged Site Screening + Site Review)
+  // Visible only when has_feature('site_review') (Peter for now). Brad keeps #/screening.
+  // Shared editable fields live on public.sites + comments, the same records as the
+  // shared map at /sync/, keyed by map_site_id and APN. Review-queue rows that are
+  // not already on the shared screening list are created as preview_only so Brad
+  // cannot see them.
+  var ST_STATUS = ['New', 'Reviewing', 'Owner contacted', 'In talks', 'Pursue', 'Outreach', 'LOI', 'Pass', 'Dead'];
+  var ST_GRADES = ['A', 'B', 'C', 'D', 'Pass'];
+  var ST_CONTACT = ['contact_name', 'contact_phone', 'contact_email', 'mailing_address', 'contact_notes'];
+  var ST_TONE = Object.assign({}, RV_TONE, { 'Owner contacted': 'warn', 'In talks': 'ok', 'Pass': 'bad' });
+  var ST_GTONE = Object.assign({}, RV_GTONE, { D: 'bad' });
+  S.stf = S.stf || { q: '', city: '', grade: '', status: '', priority: '', flag: '', view: '', page: 1 };
+
+  function stDigits(a) { return String(a || '').replace(/\D/g, ''); }
+  function stApnsOfReview(r) { return (r.apns || []).map(stDigits).filter(function (a) { return a.length >= 7; }); }
+  function stApnsOfPortal(s) {
+    var fromText = String(s.apn_text || '').split(/[^0-9]+/).filter(function (a) { return a.length >= 7; });
+    var fromParcels = S.site_parcels.filter(function (p) { return p.site_id === s.id; }).map(function (p) { return stDigits(p.apn); });
+    var seen = {}, out = [];
+    fromParcels.concat(fromText).forEach(function (a) { if (a && !seen[a]) { seen[a] = 1; out.push(a); } });
+    return out;
+  }
+  function stHrefForPortal(s) { return stHrefForPortalCode(s && s.code); }
+  function stHrefForPortalCode(code) {
+    if (!code) return '#/sites';
+    var s = allLiveSites().find(function (x) { return x.code === code; });
+    var r = s ? stReviewForPortal(s) : null;
+    if (r) return '#/sites/' + encodeURIComponent(r.site_key);
+    return '#/sites/portal/' + encodeURIComponent(code);
+  }
+  function stReviewForPortal(s) {
+    if (!s) return null;
+    var byKey = S.review_sites.find(function (r) { return r.site_key === s.map_site_id || r.site_key === s.code; });
+    if (byKey) return byKey;
+    var aps = stApnsOfPortal(s), hit = null, n = 0;
+    if (!aps.length) return null;
+    S.review_sites.forEach(function (r) {
+      var shared = stApnsOfReview(r).some(function (a) { return aps.indexOf(a) >= 0; });
+      if (shared) { hit = r; n++; }
+    });
+    return n === 1 ? hit : (n > 1 ? hit : null);
+  }
+  function stPortalForReview(r) {
+    if (!r) return null;
+    var exact = allLiveSites().find(function (s) { return s.map_site_id === r.site_key || s.code === r.site_key; });
+    if (exact) return exact;
+    var aps = stApnsOfReview(r), hits = [];
+    if (!aps.length) return null;
+    allLiveSites().forEach(function (s) {
+      if (stApnsOfPortal(s).some(function (a) { return aps.indexOf(a) >= 0; })) hits.push(s);
+    });
+    return hits.length ? hits[0] : null;
+  }
+  function stUnmatchedPortal() {
+    return allLiveSites().filter(function (s) { return !stReviewForPortal(s); });
+  }
+  function stGet(p, r, f) {
+    if (f === 'owner' || f === 'assigned_to') {
+      if (p && p.owner) return p.owner;
+      if (r && r.assigned_to) return r.assigned_to;
+      return '';
+    }
+    if (p && p[f] != null && p[f] !== '') return p[f];
+    if (r && r[f] != null && r[f] !== '') return r[f];
+    return (p && p[f] != null) ? p[f] : (r && r[f]) || '';
+  }
+  function stAssessor(r) {
+    var f = r && S.rvFacts[r.id];
+    if (f && f.owners && f.owners.length) return f.owners.join(', ');
+    return (r && (r.owner_bucket || r.owner_type)) || '';
+  }
+
+  async function stEnsurePortal(r) {
+    var p = stPortalForReview(r);
+    if (p) return p;
+    var row = {
+      code: r.site_key, source: 'map', category: 'From map', map_site_id: r.site_key, preview_only: true,
+      jurisdiction: r.jurisdiction || null, apn_text: (r.apns || []).join(', ') || null,
+      acres: r.acres != null ? r.acres : null, zone: r.zones || null, county: 'San Diego',
+      status: r.status && r.status !== 'New' ? r.status : null, grade: r.grade || null,
+      notes: r.notes || null, priority: r.priority || null, owner: r.assigned_to || null,
+      contact_name: r.contact_name || null, contact_phone: r.contact_phone || null,
+      contact_email: r.contact_email || null, mailing_address: r.mailing_address || null,
+      contact_notes: r.contact_notes || null
+    };
+    var ins = await insert('sites', row, true);
+    if (!ins) return null;
+    var aps = stApnsOfReview(r);
+    for (var i = 0; i < aps.length; i++) {
+      if (!S.site_parcels.some(function (x) { return stDigits(x.apn) === aps[i]; })) {
+        await insert('site_parcels', { apn: aps[i], site_id: ins.id }, true);
+      }
+    }
+    return ins;
+  }
+  async function stSave(r, p, patch, quiet) {
+    var dest = p;
+    if (!dest && r) dest = await stEnsurePortal(r);
+    if (!dest && p) dest = p;
+    if (!dest) { toast('Could not save this site', true); return null; }
+    var ok = await save('sites', dest.id, patch);
+    return ok ? byKey('sites', dest.id) : null;
+  }
+
+  function stItemFromRoute(r) {
+    if (r.kind === 'portal' || (r.kind === 'from-screening' && r.key && !S.review_sites.some(function (x) { return x.site_key === r.key; }))) {
+      var code = r.key;
+      if (r.kind === 'from-screening') {
+        var ps = allLiveSites().find(function (x) { return x.code === code; });
+        var rv = ps ? stReviewForPortal(ps) : null;
+        if (rv) return { r: rv, p: ps };
+        return { r: null, p: ps || null, code: code };
+      }
+      return { r: null, p: allLiveSites().find(function (x) { return x.code === code; }) || null, code: code };
+    }
+    if (r.key) {
+      var rv2 = S.review_sites.find(function (x) { return x.site_key === r.key; }) || null;
+      var ps2 = rv2 ? stPortalForReview(rv2) : allLiveSites().find(function (x) { return x.code === r.key || x.map_site_id === r.key; });
+      if (!rv2 && ps2) rv2 = stReviewForPortal(ps2);
+      return { r: rv2, p: ps2 || null };
+    }
+    return null;
+  }
+
+  function stRowModel(r, p, extra) {
+    var title = r ? rvTitle(r) : (p ? p.code + (p.jurisdiction ? ' · ' + p.jurisdiction : '') : '');
+    var city = r ? rvCity(r) : (p && p.jurisdiction) || '';
+    var acres = stGet(p, r, 'acres');
+    var units = r && r.est_units != null ? r.est_units : (p && p.est_units);
+    return {
+      r: r, p: p, extra: !!extra, title: title, city: city,
+      acres: acres, units: units,
+      grade: stGet(p, r, 'grade'), status: stGet(p, r, 'status') || 'New',
+      priority: stGet(p, r, 'priority'), notes: stGet(p, r, 'notes'),
+      owner: stGet(p, r, 'owner'),
+      href: r ? '#/sites/' + encodeURIComponent(r.site_key) : '#/sites/portal/' + encodeURIComponent(p.code),
+      rank: r ? r.review_rank : '',
+      key: r ? r.site_key : ('portal:' + p.code)
+    };
+  }
+  function stCatalog() {
+    var used = {}, rows = [];
+    S.review_sites.forEach(function (r) {
+      if (!r.in_default_view && r.source !== 'map') return;
+      var p = stPortalForReview(r);
+      if (p) used[p.id] = 1;
+      rows.push(stRowModel(r, p, false));
+    });
+    stUnmatchedPortal().forEach(function (p) {
+      if (used[p.id]) return;
+      rows.push(stRowModel(null, p, true));
+    });
+    return rows;
+  }
+  function stFiltered() {
+    var f = S.stf, q = String(f.q || '').trim().toLowerCase(), qd = q.replace(/\D/g, '');
+    return stCatalog().filter(function (m) {
+      if (f.city === '_target' ? (m.r ? RV_TARGET.indexOf(m.r.jurisdiction) < 0 : true) : (f.city && ((m.r && m.r.jurisdiction !== f.city) && (m.city !== f.city)))) return false;
+      if (f.status && m.status !== f.status) return false;
+      if (f.grade && (f.grade === '_none' ? !!m.grade : m.grade !== f.grade)) return false;
+      if (f.priority && (f.priority === '_none' ? !!m.priority : m.priority !== f.priority)) return false;
+      if (f.flag && m.r) { var fl = rvFlagsOf(m.r); if (f.flag === '_none' ? fl.length : fl.indexOf(f.flag) < 0) return false; }
+      if (f.flag && !m.r && f.flag !== '_none') return false;
+      if (f.view === 'ungraded' && m.grade) return false;
+      if (f.view === 'ab' && m.grade !== 'A' && m.grade !== 'B') return false;
+      if (f.view === 'pursue' && ['Pursue', 'Outreach', 'LOI'].indexOf(m.status) < 0) return false;
+      if (f.view === 'screening' && !m.p) return false;
+      if (q) {
+        var hay = [m.title, m.city, m.key, m.notes, m.p && m.p.code, m.p && m.p.apn_text, m.r && m.r.address, m.r && (m.r.apns || []).join(' ')].join(' ').toLowerCase();
+        var apnHit = qd.length >= 3 && hay.replace(/\D/g, '').indexOf(qd) >= 0;
+        if (!apnHit && hay.indexOf(q) < 0) return false;
+      }
+      return true;
+    }).sort(function (a, b) {
+      var ra = a.rank === '' || a.rank == null ? 99999 : a.rank, rb = b.rank === '' || b.rank == null ? 99999 : b.rank;
+      return ra - rb || String(a.title).localeCompare(String(b.title));
+    });
+  }
+
+  function stGradeSeg(m) {
+    var g = m.grade, id = m.p ? m.p.id : '', rk = m.r ? m.r.id : '', pk = m.p ? m.p.id : '', key = m.key;
+    return '<div class="seg rvg">' + ST_GRADES.map(function (x) {
+      return '<button data-st="grade" data-key="' + esc(key) + '" data-rid="' + esc(rk) + '" data-pid="' + esc(pk) + '" data-v="' + x + '" class="' + (g === x ? 'on ' + (ST_GTONE[x] || '') : '') + '">' + x + '</button>';
+    }).join('') + '</div>';
+  }
+  function stStatusSel(m) {
+    var v = m.status || 'New';
+    return '<select class="pill ' + (ST_TONE[v] || '') + '" data-st="status" data-key="' + esc(m.key) + '" data-rid="' + esc(m.r ? m.r.id : '') + '" data-pid="' + esc(m.p ? m.p.id : '') + '">' +
+      ST_STATUS.map(function (x) { return '<option' + (x === v ? ' selected' : '') + '>' + x + '</option>'; }).join('') + '</select>';
+  }
+  function stPriSel(m) {
+    return '<select class="box" data-st="priority" data-key="' + esc(m.key) + '" data-rid="' + esc(m.r ? m.r.id : '') + '" data-pid="' + esc(m.p ? m.p.id : '') + '">' +
+      opt(PRIORITY, m.priority, 'Priority') + '</select>';
+  }
+  function stSel(k, all, opts) {
+    return '<select class="box" data-stf="' + k + '" aria-label="' + esc(all) + '"><option value="">' + esc(all) + '</option>' +
+      opts.map(function (o) { return '<option value="' + esc(o[0]) + '"' + (S.stf[k] === o[0] ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join('') + '</select>';
+  }
+
+  function stListRow(m) {
+    var nc = 0;
+    if (m.p) nc += S.comments.filter(function (c) { return c.entity_type === 'site' && c.entity_id === m.p.id && !c.deleted_at; }).length;
+    if (m.r) nc += S.rvComments.filter(function (c) { return c.review_site_id === m.r.id && !c.deleted_at; }).length;
+    return '<tr data-stkey="' + esc(m.key) + '"><td class="n muted col-num">' + esc(m.rank) + '</td>' +
+      '<td class="col-site" style="min-width:160px"><a class="site-link" href="' + esc(m.href) + '">' + esc(m.title) + '</a>' +
+        '<div class="muted small">' + esc(m.city) + (m.extra ? ' · screening only' : '') + (m.p && !m.p.preview_only && m.r ? ' · on Site Screening' : '') + '</div>' +
+        (m.r ? '<div class="rvchips">' + rvChips(m.r) + '</div>' : '') + '</td>' +
+      '<td class="n">' + (m.acres != null && m.acres !== '' ? esc(Number(m.acres).toFixed(2)) : '') + '</td>' +
+      '<td class="n">' + esc(m.units == null ? '' : m.units) + '</td>' +
+      '<td>' + stGradeSeg(m) + '</td><td>' + stStatusSel(m) + '</td><td>' + stPriSel(m) + '</td>' +
+      '<td style="min-width:200px;max-width:280px">' + esc((m.notes || '').slice(0, 160)) + ((m.notes || '').length > 160 ? '...' : '') + '</td>' +
+      '<td><a class="btn sm" href="' + esc(m.href) + '">Open' + (nc ? ' · ' + nc : '') + '</a></td></tr>';
+  }
+  function stBody() {
+    var list = stFiltered(), pages = Math.max(1, Math.ceil(list.length / RV_PAGE));
+    if (S.stf.page > pages) S.stf.page = pages;
+    if (S.stf.page < 1) S.stf.page = 1;
+    var page = S.stf.page, slice = list.slice((page - 1) * RV_PAGE, page * RV_PAGE);
+    var h = rvPager(list.length, page, pages);
+    if (!slice.length) h += '<div style="padding:18px" class="muted">No sites match these filters.</div>';
+    else {
+      var tbl = '<table class="t st-table"><thead><tr><th class="col-num">#</th><th class="col-site">Site</th><th style="text-align:right">Acres</th><th style="text-align:right">Units</th><th>Grade</th><th>Status</th><th>Priority</th><th>Notes</th><th></th></tr></thead><tbody>' +
+        slice.map(stListRow).join('') + '</tbody></table>';
+      h += '<div class="tbl-scroll"><div class="tbl-top" aria-hidden="true"><div class="tbl-top-inner"></div></div><div class="tbl-wrap">' + tbl + '</div></div>';
+    }
+    h += rvPager(list.length, page, pages);
+    return h;
+  }
+  function stStats() {
+    var all = stCatalog(), by = { A: 0, B: 0, C: 0, D: 0, Pass: 0 };
+    all.forEach(function (m) { if (m.grade && by[m.grade] != null) by[m.grade]++; });
+    var graded = ST_GRADES.reduce(function (n, g) { return n + (by[g] || 0); }, 0);
+    return { total: all.length, graded: graded, by: by, unmatched: stUnmatchedPortal().length };
+  }
+
+  function vSites(routeObj) {
+    if (!S.rvOn) return '<div class="card"><h2>Not found</h2><p class="muted">This page is not available.</p><a class="btn" href="#/">Back to the dashboard</a></div>';
+    if (!S.rvLoaded) { rvLoad(); return '<div class="card muted">Loading sites...</div>'; }
+    if (routeObj && routeObj.key) return stDetail(routeObj);
+    var st = stStats(), f = S.stf;
+    var cities = {}; S.review_sites.forEach(function (s) { if (s.in_default_view || s.source === 'map') cities[s.jurisdiction] = (cities[s.jurisdiction] || 0) + 1; });
+    var cityOpts = [['_target', 'Target markets (San Marcos, Vista, Carlsbad, Escondido)']].concat(Object.keys(cities).sort().map(function (c) {
+      return [c, (c === 'Unincorporated San Diego County' ? 'Unincorporated County' : c) + ' (' + cities[c] + ')'];
+    }));
+    var h = '<div class="rvpreview">Preview: only you can see Sites. Brad still has Site Screening and the shared map for the existing screening list. He does not see this queue, and nothing is emailed or notified, until you turn this on for him.</div>' +
+      '<div class="hd"><div><h1>Sites</h1><div class="sub">' + st.total.toLocaleString() + ' sites (screening queue plus any Site Screening sites not already in that list). Graded ' + st.graded +
+      ' (A ' + st.by.A + ' · B ' + st.by.B + ' · C ' + st.by.C + ' · D ' + (st.by.D || 0) + ' · Pass ' + st.by.Pass + '). Grade, status, priority, notes, owner contact and comments sync with the shared map.</div></div>' +
+      '<div class="r"><div class="seg rvview">' + [['', 'All'], ['ungraded', 'Not graded (' + (st.total - st.graded) + ')'], ['ab', 'A or B (' + (st.by.A + st.by.B) + ')'], ['pursue', 'Pursue and up'], ['screening', 'On Site Screening']].map(function (v) {
+        return '<button data-st="view" data-v="' + v[0] + '" class="' + (f.view === v[0] ? 'on' : '') + '">' + v[1] + '</button>';
+      }).join('') + '</div></div></div>' +
+      '<div class="card" style="padding:0;overflow:hidden"><div class="toolbar rvtool">' +
+      '<input class="search" data-stf="q" placeholder="Search APN, address, site ID, notes" value="' + esc(f.q) + '" inputmode="search">' +
+      stSel('city', 'All cities', cityOpts) +
+      stSel('grade', 'Any grade', [['_none', 'Not graded']].concat(ST_GRADES.map(function (g) { return [g, 'Grade ' + g]; }))) +
+      stSel('status', 'All statuses', ST_STATUS.map(function (x) { return [x, x]; })) +
+      stSel('priority', 'Any priority', [['_none', 'No priority']].concat(PRIORITY.map(function (x) { return [x, x]; }))) +
+      stSel('flag', 'All flags', [['zoning', 'Zoning review'], ['slope', 'Steep slope'], ['qc', 'QC note'], ['owner', 'Owner type'], ['_none', 'No flags']]) +
+      '<button class="btn sm link" data-st="clear">Clear filters</button></div>' +
+      '<div id="st-body">' + stBody() + '</div></div>';
+    return h;
+  }
+
+  function stDetail(routeObj) {
+    var it = stItemFromRoute(routeObj), r = it && it.r, p = it && it.p;
+    if (!r && !p) return '<div class="card">That site was not found. <a href="#/sites">Back to Sites</a></div>';
+    var m = stRowModel(r, p, !r);
+    if (r && (S.rvFacts[r.id] === undefined || !S.rvHist[r.id])) rvLoadDetail(r);
+    var facts = r ? (S.rvFacts[r.id] || {}) : {};
+    var assessor = stAssessor(r);
+    var mu = r ? rvMapUrl(r) : (p && mapLink(p));
+    var gm = r ? rvGmaps(r) : '';
+    var h = '<div class="hd"><div style="flex:1;min-width:220px"><div class="muted small"><a href="#/sites">Sites</a> &rsaquo;</div><h1>' + esc(m.title) + '</h1>' +
+      '<div class="sub">' + esc(m.city) + (m.acres != null && m.acres !== '' ? ' · ' + Number(m.acres).toFixed(2) + ' ac' : '') + (m.units != null ? ' · ' + m.units + ' units' : '') +
+      (r ? ' · ' + esc(r.site_key) : '') + (p && !r ? ' · ' + esc(p.code) : '') + '</div></div>' +
+      '<div class="r">' + (mu ? '<a class="btn" href="' + esc(mu) + '" target="_blank" rel="noopener noreferrer">Open on map</a>' : '') +
+      (gm ? '<a class="btn" href="' + esc(gm) + '" target="_blank" rel="noopener noreferrer">Google Maps</a>' : '') + '</div></div>';
+    h += '<div class="rvdetail grid g2"><div class="stack">';
+    h += '<div class="card o1"><div class="ch"><h2>Summary</h2></div>' +
+      (r && r.address ? '<div class="muted small" style="margin-bottom:8px">' + esc(r.address) + '</div>' : '') +
+      (r ? '<div class="rvchips">' + rvChips(r) + '</div>' : '') +
+      (p && !p.preview_only ? '<div class="muted small" style="margin-top:8px">This site is also on Site Screening, which Brad can see.</div>' : '') +
+      (p && p.preview_only ? '<div class="muted small" style="margin-top:8px">Saved for Sites and the map (for you only). Brad cannot see this record until you turn Sites on for him.</div>' : '') +
+      '</div>';
+    if (r && r.flags_text) h += '<div class="card o3"><div class="ch"><h2>Flags and QC</h2></div><div class="rvflag gray"><b>Screening flags on the parcels</b><div>' + esc(r.flags_text) + '</div></div></div>';
+    // comments: shared comments table (map + portal)
+    h += '<div class="card o5"><div class="ch"><h2>Comments</h2><span class="muted small">Shared with the map when you are signed in</span></div>';
+    if (p) h += commentsBlock('site', p.id);
+    else h += '<p class="muted small">Comments are saved as soon as you add one (a shared site record is created first).</p><div class="addrow"><textarea class="txt" data-stcompose="new" placeholder="Write a comment"></textarea><div style="margin-top:8px"><button class="btn pri sm" data-st="cPost">Comment</button></div></div>';
+    if (r) {
+      var oldc = S.rvComments.filter(function (c) { return c.review_site_id === r.id && !c.deleted_at; });
+      if (oldc.length) h += '<div class="muted small" style="margin-top:10px">Earlier Site Review comments</div>' + oldc.map(function (c) {
+        return '<div class="cm"><div class="bd"><div class="hd2"><b>' + esc(c.author || '') + '</b><span>' + esc(ago(c.created_at)) + '</span></div><p>' + mentionHtml(c.body) + '</p></div></div>';
+      }).join('');
+    }
+    h += '</div>';
+    if (r) {
+      var fr = (facts.facts || []);
+      h += '<details class="card o7 rvfd"' + (window.innerWidth > 760 ? ' open' : '') + '><summary class="ch"><h2>All site facts</h2><span class="muted small">From the screening tool (' + fr.length + ')</span></summary>' +
+        (S.rvFacts[r.id] ? '<div class="rvfacts">' + fr.map(function (x) { return '<div class="k">' + esc(x[0]) + '</div><div class="v">' + esc(rvFmtVal(x[1])) + '</div>'; }).join('') + '</div>' : '<div class="muted">Loading...</div>') + '</details>';
+    }
+    h += '</div><div class="stack">';
+    h += '<div class="card rvgcard o2"><div class="ch"><h2>Grade, status and priority</h2><span class="muted small">Shared with the map</span></div>' +
+      stGradeSeg(m) +
+      '<div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap;align-items:center">' + stStatusSel(m) + stPriSel(m) +
+      '<select class="box" data-st="owner" data-key="' + esc(m.key) + '" data-rid="' + esc(r ? r.id : '') + '" data-pid="' + esc(p ? p.id : '') + '">' + opt(ownerOpts(), m.owner, 'Unassigned') + '</select>' +
+      '</div></div>';
+
+    var pid = p ? p.id : '';
+    function stField(f, label, ph, multi) {
+      var val = stGet(p, r, f);
+      return '<label class="field"><span>' + label + '</span>' +
+        (multi ? '<textarea class="txt" rows="2" data-stfield="' + f + '" data-key="' + esc(m.key) + '" data-rid="' + esc(r ? r.id : '') + '" data-pid="' + esc(pid) + '" placeholder="' + esc(ph) + '">' + esc(val || '') + '</textarea>'
+               : '<input class="txt" data-stfield="' + f + '" data-key="' + esc(m.key) + '" data-rid="' + esc(r ? r.id : '') + '" data-pid="' + esc(pid) + '" placeholder="' + esc(ph) + '" value="' + esc(val || '') + '">') +
+        '</label>';
+    }
+    h += '<div class="card o4"><div class="ch"><h2>Owner contact</h2><span class="muted small">Manual entry. No lookup or outreach is sent.</span></div>';
+    if (assessor) h += '<div class="muted small" style="margin-bottom:8px">Owner name (assessor): <b>' + esc(assessor) + '</b></div>';
+    else h += '<div class="muted small" style="margin-bottom:8px">Owner name (assessor): not on file for this site.</div>';
+    h += stField('contact_name', 'Contact name', 'Name') + stField('contact_phone', 'Phone', 'Phone') +
+      stField('contact_email', 'Email', 'Email') + stField('mailing_address', 'Mailing address', 'Mailing address', true) +
+      stField('contact_notes', 'Contact notes', 'Contact notes', true) + '</div>';
+    h += '<div class="card"><div class="ch"><h2>Notes</h2><span class="muted small">Shared with the map</span></div>' +
+      stField('notes', 'Notes', 'Shared notes for this site', true) + '</div>';
+    if (r) {
+      var deal = r.deal_id ? dealById(r.deal_id) : null;
+      h += '<div class="card"><div class="ch"><h2>Active Deals</h2></div>';
+      if (deal) h += '<div>In Active Deals: <a href="#/deal/' + esc(deal.slug) + '"><b>' + esc(deal.name) + '</b></a></div>';
+      else if (['Pursue', 'Outreach', 'LOI'].indexOf(m.status) >= 0) h += '<div class="muted small">Use the original review status tools if you want to roll this into Active Deals. Active Deals is visible to Brad.</div>';
+      else h += '<div class="muted small">Set status to Pursue (or later) when you want to discuss a deal.</div>';
+      h += '</div>';
+      var hist = Array.isArray(S.rvHist[r.id]) ? S.rvHist[r.id] : [];
+      h += '<details class="card o6 rvhist"><summary class="ch"><h2>Change history</h2><span class="muted small">' + (hist.length ? hist.length + (hist.length === 1 ? ' entry' : ' entries') : 'No review history yet') + '</span></summary>' +
+        (S.rvHist[r.id] === 'loading' ? '<div class="muted">Loading...</div>' : hist.length ? hist.map(rvHistLine).join('') : '<div class="muted small">No review history yet.</div>') + '</details>';
+    }
+    h += '</div></div>';
+    if (p) h += viewActivityLink('site', p.code);
+    return h;
+  }
+
+  function stLookup(el) {
+    var rid = el.getAttribute('data-rid'), pid = el.getAttribute('data-pid'), key = el.getAttribute('data-key');
+    var r = rid ? S.review_sites.find(function (x) { return x.id === rid; }) : null;
+    var p = pid ? allLiveSites().find(function (x) { return x.id === pid; }) : null;
+    if (!r && !p && key) {
+      if (key.indexOf('portal:') === 0) p = allLiveSites().find(function (x) { return x.code === key.slice(7); });
+      else r = S.review_sites.find(function (x) { return x.site_key === key; });
+    }
+    if (r && !p) p = stPortalForReview(r);
+    return { r: r, p: p };
+  }
+  async function stApply(el, patch) {
+    var o = stLookup(el);
+    var row = await stSave(o.r, o.p, patch);
+    if (row) toast('Saved · shared with the map');
+    render();
+  }
+  function stUpdateBody() {
+    var b = document.getElementById('st-body'); if (!b) { render(); return; }
+    b.innerHTML = stBody();
+    if (typeof bindWideTables === 'function') bindWideTables();
+  }
+
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest && e.target.closest('[data-st]'); if (!b) return;
+    var a = b.getAttribute('data-st');
+    if (a === 'view') { S.stf.view = b.getAttribute('data-v') || ''; S.stf.page = 1; if (document.getElementById('st-body')) stUpdateBody(); else render(); }
+    else if (a === 'clear') { S.stf = { q: '', city: '', grade: '', status: '', priority: '', flag: '', view: '', page: 1 }; render(); }
+    else if (a === 'grade') {
+      var cur = stLookup(b); var now = stGet(cur.p, cur.r, 'grade'); var v = b.getAttribute('data-v');
+      stApply(b, { grade: now === v ? null : v });
+    }
+    else if (a === 'cPost') {
+      var ta = document.querySelector('[data-stcompose=new]'); var body = ta && ta.value.trim(); if (!body) return;
+      (async function () {
+        var r = route(), it = stItemFromRoute(r), p = it && it.p, rv = it && it.r;
+        if (!p && rv) p = await stEnsurePortal(rv);
+        if (!p) { toast('Could not start comments for this site', true); return; }
+        var res = await insert('comments', { entity_type: 'site', entity_id: p.id, body: body, mentions: parseMentions(body), source: 'portal' }, true);
+        if (res) { render(); toast('Comment posted · shared with the map'); }
+      })();
+    }
+    else if (a === 'page' || b.getAttribute('data-rv') === 'page') { /* pager uses data-rv=page from rvPager */ }
+  });
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest && e.target.closest('[data-rv="page"]'); if (!b) return;
+    if (route().v !== 'sites' || route().key) return;
+    S.stf.page = +b.getAttribute('data-v'); stUpdateBody();
+    var t = document.querySelector('.rvtool'); if (t) t.scrollIntoView({ block: 'start' });
+    e.stopPropagation();
+  }, true);
+  document.addEventListener('change', function (e) {
+    var el = e.target;
+    if (el && el.getAttribute('data-stf') != null) {
+      var k = el.getAttribute('data-stf'); S.stf[k] = el.value; S.stf.page = 1;
+      if (k === 'q') { /* live filter */ }
+      stUpdateBody();
+      return;
+    }
+    if (el && (el.getAttribute('data-st') === 'status' || el.getAttribute('data-st') === 'priority' || el.getAttribute('data-st') === 'owner')) {
+      var f = el.getAttribute('data-st'); var patch = {};
+      patch[f === 'owner' ? 'owner' : f] = el.value || null;
+      stApply(el, patch);
+    }
+  });
+  document.addEventListener('focusout', function (e) {
+    var el = e.target; if (!el || !el.getAttribute || !el.getAttribute('data-stfield')) return;
+    var f = el.getAttribute('data-stfield'), val = el.value.trim() || null;
+    var o = stLookup(el); var prev = stGet(o.p, o.r, f) || null;
+    if ((prev || '') === (val || '')) return;
+    var patch = {}; patch[f] = val; stApply(el, patch);
+  });
+
+
   // ---------------------------------------------------------------- click actions
   var ACTS = {
     ownerFilter: function (b) { S.ownerFilter = b.getAttribute('data-v'); render(); },
     actFilter: function (b) { S.actFilter = b.getAttribute('data-v'); render(); },
-    openSite: function (b) { location.hash = '#/screening/' + encodeURIComponent(b.getAttribute('data-code')); },
-    closeSite: function () { location.hash = '#/screening'; },
+    openSite: function (b) { location.hash = S.rvOn ? stHrefForPortalCode(b.getAttribute('data-code')) : '#/screening/' + encodeURIComponent(b.getAttribute('data-code')); },
+    closeSite: function () { location.hash = S.rvOn ? '#/sites' : '#/screening'; },
     showFlagged: function () { S.f = { q: '', status: '', priority: '', owner: '', cat: '', flagged: true }; },
     openAddSite: function () { S.addSite = true; },
     toggleAddSite: function () { S.addSite = !S.addSite; render(); },
@@ -1294,7 +1781,7 @@
     },
     archiveSite: function (b) {
       if (confirm('Archive this site? It disappears from the list but stays in the database and the log.'))
-        save('sites', b.getAttribute('data-id'), { archived_at: new Date().toISOString() }).then(function () { location.hash = '#/screening'; });
+        save('sites', b.getAttribute('data-id'), { archived_at: new Date().toISOString() }).then(function () { location.hash = S.rvOn ? '#/sites' : '#/screening'; });
     },
     addTerm: function (b) { var id = b.getAttribute('data-id'); insert('deal_terms', { deal_id: id, label: 'New term', value: null, sort: S.deal_terms.filter(function (t) { return t.deal_id === id; }).length }); },
     addDate: function () { insert('key_dates', { date: todayISO(), title: 'New date', kind: 'Upcoming' }); },
@@ -1326,7 +1813,7 @@
       var s = await insert('sites', { code: code, jurisdiction: g('jurisdiction') || null, county: g('county') || null, apn_text: g('apns') || null, acres: isFinite(acres) ? acres : null, est_units: isFinite(units) ? units : null, source: 'portal' }, true);
       if (!s) return;
       for (var i = 0; i < apns.length; i++) await insert('site_parcels', { apn: apns[i], site_id: s.id }, true);
-      S.addSite = false; location.hash = '#/screening/' + encodeURIComponent(s.code); render(); toast('Site added');
+      S.addSite = false; location.hash = S.rvOn ? stHrefForPortalCode(s.code) : '#/screening/' + encodeURIComponent(s.code); render(); toast('Site added');
     },
     exportCsv: function () {
       var cols = ['code', 'rank', 'category', 'jurisdiction', 'county', 'apn_text', 'acres', 'zone', 'est_units', 'status', 'priority', 'owner', 'grade', 'flagged', 'flag_note', 'contact', 'notes', 'price_signal', 'assessed', 'storage_url', 'updated_by', 'updated_at'];
@@ -1388,6 +1875,7 @@
     render();
   }
   window.addEventListener('hashchange', function () { render(); trackPresence(); });
+  window.addEventListener('resize', function () { bindWideTables(); });
   window.addEventListener('resize', function () { clearTimeout(window.__rz); window.__rz = setTimeout(function () { if (route().v === 'screening') updateSitesBody(); }, 150); });
   document.addEventListener('visibilitychange', function () {
     if (document.visibilityState === 'visible' && S.me && Date.now() - S.lastLoad > 60000) loadAll().then(function () { if (S.rvOn && S.rvLoaded) return rvLoad(true); }).then(render).catch(function () { });
