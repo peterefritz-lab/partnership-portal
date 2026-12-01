@@ -173,8 +173,30 @@
     if (!u) return '';
     return p.length ? u + '#apn=' + encodeURIComponent(p[0]) : u;
   }
-  function screeningToolUrl() {
-    return CFG.syncMapUrl || 'https://peterefritz-lab.github.io/sd-site-map/sync/';
+  var SITE_COUNTIES = (CFG.siteCounties && CFG.siteCounties.length) ? CFG.siteCounties : [
+    { slug: 'san-diego', name: 'San Diego County', mapUrl: CFG.syncMapUrl || 'https://peterefritz-lab.github.io/sd-site-map/sync/' }
+  ];
+  function defaultSiteCounty() { return SITE_COUNTIES[0]; }
+  function siteCountyBySlug(slug) {
+    return SITE_COUNTIES.find(function (c) { return c.slug === slug; }) || null;
+  }
+  function siteCountyShortName(c) {
+    return String((c && c.name) || '').replace(/\s+County$/i, '').trim() || (c && c.name) || '';
+  }
+  function siteCountyHref(c, rest) {
+    var slug = (c && c.slug) || (defaultSiteCounty() && defaultSiteCounty().slug) || 'san-diego';
+    return '#/sites/' + slug + (rest ? '/' + rest : '');
+  }
+  function screeningToolUrl(c) {
+    if (typeof c === 'string') c = siteCountyBySlug(c);
+    if (c && c.mapUrl) return c.mapUrl;
+    var cur = (typeof route === 'function') ? route() : null;
+    if (cur && cur.county) {
+      var now = siteCountyBySlug(cur.county);
+      if (now && now.mapUrl) return now.mapUrl;
+    }
+    var d = defaultSiteCounty();
+    return (d && d.mapUrl) || CFG.syncMapUrl || 'https://peterefritz-lab.github.io/sd-site-map/sync/';
   }
   function screeningToolBtn(href, cls) {
     if (!href) return '';
@@ -310,12 +332,15 @@
   function trackPresence() { if (presChan) try { presChan.track({ name: S.me.display_name, view: viewName(), at: Date.now() }); } catch (e) { } }
   function stopRealtime() { try { if (dbChan) sb.removeChannel(dbChan); if (presChan) sb.removeChannel(presChan); } catch (e) { } dbChan = presChan = null; S.live = false; }
 
-  function stRedirectSites(kind, key) {
-    var dest = '#/sites' + (key ? '/' + encodeURIComponent(key) : '');
+  function stRedirectSites(kind, key, countySlug) {
+    var c = siteCountyBySlug(countySlug) || defaultSiteCounty();
+    var rest = '';
+    if (key) rest = (kind === 'portal' ? 'portal/' : '') + encodeURIComponent(key);
+    var dest = siteCountyHref(c, rest);
     if ((location.hash || '') !== dest) {
       try { history.replaceState(null, '', dest); } catch (e) { location.hash = dest; }
     }
-    return { v: 'sites', kind: kind, key: key };
+    return { v: 'sites', county: c.slug, kind: kind || null, key: key || null };
   }
   // ---------------------------------------------------------------- routing
   function route() {
@@ -327,11 +352,18 @@
       case 'deals': return { v: 'deals' };
       case 'todos': return { v: 'todos' };
       case 'partnership': return { v: 'partnership' };
-      case 'sites':
-        if (p[1] === 'portal') return { v: 'sites', kind: 'portal', key: p[2] || null };
-        return { v: 'sites', kind: 'review', key: p[1] || null };
+      case 'sites': {
+        var def = defaultSiteCounty();
+        if (!p[1]) return stRedirectSites(null, null, def && def.slug);
+        if (siteCountyBySlug(p[1])) {
+          if (p[2] === 'portal') return { v: 'sites', county: p[1], kind: 'portal', key: p[3] || null };
+          return { v: 'sites', county: p[1], kind: p[2] ? 'review' : null, key: p[2] || null };
+        }
+        if (p[1] === 'portal') return stRedirectSites('portal', p[2] || null);
+        return stRedirectSites('review', p[1]);
+      }
       case 'screening':
-        if (S.rvOn) return stRedirectSites('from-screening', p[1] || null);
+        if (S.rvOn) return stRedirectSites(p[1] ? 'from-screening' : null, p[1] || null);
         return { v: 'screening', code: p[1] || null };
       case 'templates': return { v: 'templates', id: p[1] || null };
       case 'activity': return { v: 'activity', focus: p[1] || null, focusKey: p[2] || null };
@@ -344,7 +376,8 @@
   function viewName() {
     var r = route();
     if (r.v === 'deal') { var d = S.deals.find(function (x) { return x.slug === r.slug; }); return d ? d.name : 'a deal'; }
-    if (r.v === 'screening' || r.v === 'review' || r.v === 'sites') return (r.key || r.code) ? 'site ' + (r.key || r.code) : 'Screening';
+    if (r.v === 'sites') { var co = siteCountyBySlug(r.county) || defaultSiteCounty(); return (r.key || r.code) ? 'site ' + (r.key || r.code) : ((co && co.name) || 'Sites'); }
+    if (r.v === 'screening' || r.v === 'review') return (r.key || r.code) ? 'site ' + (r.key || r.code) : 'Screening';
     if (r.v === 'templates') return 'Templates';
     return { dash: 'Dashboard', deals: 'Deals', todos: 'To-dos', partnership: 'Partnership', activity: 'Activity' }[r.v] || 'the portal';
   }
@@ -786,10 +819,15 @@
     var side = '<aside class="side">' + brandMark() + '<nav class="nav"><small>Workspace</small>' +
       nav('#/', 'Dashboard', r.v === 'dash') + nav('#/partnership', 'Partnership', r.v === 'partnership', openP) + nav('#/todos', 'To-dos', r.v === 'todos', openT) + nav('#/templates', 'Templates', r.v === 'templates') + nav('#/activity', 'Activity log', r.v === 'activity') +
       '<small>Deals</small>' + deals.map(function (d) { return nav('#/deal/' + encodeURIComponent(d.slug), d.name, r.v === 'deal' && r.slug === d.slug); }).join('') +
-      '<button class="add" data-act="addDeal">+ Add deal</button><small>Screening</small>' + (S.rvOn ? nav('#/sites', 'Sites', r.v === 'sites' || r.v === 'review' || r.v === 'screening', (S.rvLoaded ? S.review_sites.length : null)) : nav('#/screening', 'Site screening', r.v === 'screening', activeSites().length)) + '</nav>' +
+      '<button class="add" data-act="addDeal">+ Add deal</button>' +
+      (S.rvOn
+        ? ('<small>Sites</small>' + SITE_COUNTIES.map(function (c) {
+            return nav(siteCountyHref(c), c.name, r.v === 'sites' && r.county === c.slug, (typeof stNavCount === 'function' ? stNavCount(c) : null));
+          }).join(''))
+        : ('<small>Screening</small>' + nav('#/screening', 'Site screening', r.v === 'screening', activeSites().length))) + '</nav>' +
       '<div class="me">' + av(S.me.display_name) + '<div><div class="t">' + esc(S.me.full_name || S.me.display_name) + '</div><div class="s"><button data-act="signOut">Sign out</button></div></div></div></aside>';
     var tab = function (href, ic, label, on) { return '<a href="' + href + '" class="' + (on ? 'on' : '') + '"><i>' + ic + '</i>' + label + '</a>'; };
-    var tabbar = '<nav class="tabbar">' + tab('#/', '&#8962;', 'Home', r.v === 'dash') + tab('#/todos', '&#9745;', 'To-dos', r.v === 'todos') + tab('#/templates', '&#128196;', 'Templates', r.v === 'templates') + tab('#/deals', '&#9776;', 'Deals', r.v === 'deals' || r.v === 'deal') + tab('#/partnership', '&#128188;', 'Partnership', r.v === 'partnership') + (S.rvOn ? tab('#/sites', '&#9873;', 'Sites', r.v === 'sites' || r.v === 'review' || r.v === 'screening') : tab('#/screening', '&#9873;', 'Screening', r.v === 'screening')) + tab('#/activity', '&#128172;', 'Activity', r.v === 'activity') + '</nav>';
+    var tabbar = '<nav class="tabbar">' + tab('#/', '&#8962;', 'Home', r.v === 'dash') + tab('#/todos', '&#9745;', 'To-dos', r.v === 'todos') + tab('#/templates', '&#128196;', 'Templates', r.v === 'templates') + tab('#/deals', '&#9776;', 'Deals', r.v === 'deals' || r.v === 'deal') + tab('#/partnership', '&#128188;', 'Partnership', r.v === 'partnership') + (S.rvOn ? tab(siteCountyHref(defaultSiteCounty()), '&#9873;', 'Sites', r.v === 'sites' || r.v === 'review' || r.v === 'screening') : tab('#/screening', '&#9873;', 'Screening', r.v === 'screening')) + tab('#/activity', '&#128172;', 'Activity', r.v === 'activity') + '</nav>';
     return '<div class="app">' + side + '<div class="main"><div class="top">' + brandMark('top-brand') + '<input class="search" data-gsearch placeholder="Search sites, APN, notes (Enter)" value=""><div class="pres" id="pres">' + statusHtml() + '</div></div>' +
       '<div class="page' + (r.v === 'screening' || r.v === 'review' || r.v === 'sites' || r.v === 'deal' || r.v === 'templates' ? ' wide' : '') + '">' + body + '</div></div>' + tabbar + '</div>';
   }
@@ -1073,7 +1111,7 @@
     return a || ('APN ' + rvApn(s.apns && s.apns[0]));
   }
   function rvApn(a) { a = String(a || ''); return a.length === 10 ? a.slice(0, 3) + '-' + a.slice(3, 6) + '-' + a.slice(6, 8) + '-' + a.slice(8) : a; }
-  function rvMapUrl(s) { var u = CFG.syncMapUrl || ''; return u && s.apns && s.apns.length ? u + '#apn=' + encodeURIComponent(s.apns[0]) : u; }
+  function rvMapUrl(s) { var u = screeningToolUrl(); return u && s.apns && s.apns.length ? u + '#apn=' + encodeURIComponent(s.apns[0]) : u; }
   function rvGmaps(s) { return s ? gmapsUrl(s.lat, s.lon) : ''; }
   function rvFlagsOf(s) {
     var f = [];
@@ -1406,7 +1444,7 @@
     ownerFilter: function (b) { S.ownerFilter = b.getAttribute('data-v'); render(); },
     actFilter: function (b) { S.actFilter = b.getAttribute('data-v'); render(); },
     openSite: function (b) { location.hash = S.rvOn ? stHrefForPortalCode(b.getAttribute('data-code')) : '#/screening/' + encodeURIComponent(b.getAttribute('data-code')); },
-    closeSite: function () { location.hash = S.rvOn ? '#/sites' : '#/screening'; },
+    closeSite: function () { location.hash = S.rvOn ? siteCountyHref(stRouteCounty()) : '#/screening'; },
     showFlagged: function () { S.f = { q: '', status: '', priority: '', owner: '', cat: '', flagged: true }; },
     openAddSite: function () { S.addSite = true; },
     toggleAddSite: function () { S.addSite = !S.addSite; render(); },
@@ -1428,7 +1466,7 @@
     },
     archiveSite: function (b) {
       if (confirm('Archive this site? It disappears from the list but stays in the database and the log.'))
-        save('sites', b.getAttribute('data-id'), { archived_at: new Date().toISOString() }).then(function () { location.hash = S.rvOn ? '#/sites' : '#/screening'; });
+        save('sites', b.getAttribute('data-id'), { archived_at: new Date().toISOString() }).then(function () { location.hash = S.rvOn ? siteCountyHref(stRouteCounty()) : '#/screening'; });
     },
     addTerm: function (b) { var id = b.getAttribute('data-id'); insert('deal_terms', { deal_id: id, label: 'New term', value: null, sort: S.deal_terms.filter(function (t) { return t.deal_id === id; }).length }); },
     addDate: function () { insert('key_dates', { date: todayISO(), title: 'New date', kind: 'Upcoming' }); },
@@ -1567,13 +1605,33 @@
     fromParcels.concat(fromText).forEach(function (a) { if (a && !seen[a]) { seen[a] = 1; out.push(a); } });
     return out;
   }
+  function stRouteCounty(routeObj) {
+    var slug = (routeObj && routeObj.county) || ((typeof route === 'function' && route()) || {}).county;
+    return siteCountyBySlug(slug) || defaultSiteCounty();
+  }
+  function stCountyOfModel(m) {
+    if (m && m.p && m.p.county) return m.p.county;
+    return 'San Diego';
+  }
+  function stInCounty(m, c) {
+    if (!c) return true;
+    var have = stCountyOfModel(m), want = siteCountyShortName(c);
+    return have === want || have === c.name || have === c.slug;
+  }
+  function stCountyForPortal(s) {
+    if (s && s.county) {
+      return SITE_COUNTIES.find(function (c) { return siteCountyShortName(c) === s.county || c.name === s.county; }) || defaultSiteCounty();
+    }
+    return defaultSiteCounty();
+  }
   function stHrefForPortal(s) { return stHrefForPortalCode(s && s.code); }
   function stHrefForPortalCode(code) {
-    if (!code) return '#/sites';
+    if (!code) return siteCountyHref(defaultSiteCounty());
     var s = allLiveSites().find(function (x) { return x.code === code; });
     var r = s ? stReviewForPortal(s) : null;
-    if (r) return '#/sites/' + encodeURIComponent(r.site_key);
-    return '#/sites/portal/' + encodeURIComponent(code);
+    var c = stCountyForPortal(s);
+    if (r) return siteCountyHref(c, encodeURIComponent(r.site_key));
+    return siteCountyHref(c, 'portal/' + encodeURIComponent(code));
   }
   function stReviewForPortal(s) {
     if (!s) return null;
@@ -1623,7 +1681,7 @@
     var row = {
       code: r.site_key, source: 'map', category: 'From map', map_site_id: r.site_key, preview_only: true,
       jurisdiction: r.jurisdiction || null, apn_text: (r.apns || []).join(', ') || null,
-      acres: r.acres != null ? r.acres : null, zone: r.zones || null, county: 'San Diego',
+      acres: r.acres != null ? r.acres : null, zone: r.zones || null, county: siteCountyShortName(stRouteCounty()) || 'San Diego', ahj: r.jurisdiction || null,
       status: r.status && r.status !== 'New' ? r.status : null, grade: r.grade || null,
       notes: r.notes || null, priority: r.priority || null, owner: r.assigned_to || null,
       contact_name: r.contact_name || null, contact_phone: r.contact_phone || null,
@@ -1680,7 +1738,7 @@
       grade: stGet(p, r, 'grade'), status: stGet(p, r, 'status') || 'New',
       priority: stGet(p, r, 'priority'), notes: stGet(p, r, 'notes'),
       owner: stGet(p, r, 'owner'),
-      href: r ? '#/sites/' + encodeURIComponent(r.site_key) : '#/sites/portal/' + encodeURIComponent(p.code),
+      href: r ? siteCountyHref(stCountyForPortal(p), encodeURIComponent(r.site_key)) : siteCountyHref(stCountyForPortal(p), 'portal/' + encodeURIComponent(p.code)),
       rank: r ? r.review_rank : '',
       key: r ? r.site_key : ('portal:' + p.code)
     };
@@ -1699,9 +1757,12 @@
     });
     return rows;
   }
+  function stCountyCatalog(c) {
+    return stCatalog().filter(function (m) { return stInCounty(m, c || stRouteCounty()); });
+  }
   function stFiltered() {
     var f = S.stf, q = String(f.q || '').trim().toLowerCase(), qd = q.replace(/\D/g, '');
-    return stCatalog().filter(function (m) {
+    return stCountyCatalog().filter(function (m) {
       if (f.city === '_target' ? (m.r ? RV_TARGET.indexOf(m.r.jurisdiction) < 0 : true) : (f.city && ((m.r && m.r.jurisdiction !== f.city) && (m.city !== f.city)))) return false;
       if (f.status && m.status !== f.status) return false;
       if (f.grade && (f.grade === '_none' ? !!m.grade : m.grade !== f.grade)) return false;
@@ -1774,11 +1835,17 @@
     h += rvPager(list.length, page, pages);
     return h;
   }
-  function stStats() {
-    var all = stCatalog(), by = { A: 0, B: 0, C: 0, D: 0, Pass: 0 };
+  function stStats(c) {
+    c = c || stRouteCounty();
+    var all = stCountyCatalog(c), by = { A: 0, B: 0, C: 0, D: 0, Pass: 0 };
     all.forEach(function (m) { if (m.grade && by[m.grade] != null) by[m.grade]++; });
     var graded = ST_GRADES.reduce(function (n, g) { return n + (by[g] || 0); }, 0);
-    return { total: all.length, graded: graded, by: by, unmatched: stUnmatchedPortal().length };
+    var unmatched = stUnmatchedPortal().filter(function (p) { return stInCounty({ p: p }, c); }).length;
+    return { total: all.length, graded: graded, by: by, unmatched: unmatched };
+  }
+  function stNavCount(c) {
+    if (!S.rvLoaded) return null;
+    return stCountyCatalog(c).length;
   }
 
   function stFilterCount() {
@@ -1787,7 +1854,11 @@
     return n;
   }
   function stFilterSelects() {
-    var cities = {}; S.review_sites.forEach(function (s) { if (s.in_default_view || s.source === 'map') cities[s.jurisdiction] = (cities[s.jurisdiction] || 0) + 1; });
+    var cities = {};
+    stCountyCatalog().forEach(function (m) {
+      var j = (m.r && m.r.jurisdiction) || m.city;
+      if (j) cities[j] = (cities[j] || 0) + 1;
+    });
     var cityOpts = [['_target', 'Target markets (San Marcos, Vista, Carlsbad, Escondido)']].concat(Object.keys(cities).sort().map(function (c) {
       return [c, (c === 'Unincorporated San Diego County' ? 'Unincorporated County' : c) + ' (' + cities[c] + ')'];
     }));
@@ -1802,10 +1873,10 @@
     if (!S.rvOn) return '<div class="card"><h2>Not found</h2><p class="muted">This page is not available.</p><a class="btn" href="#/">Back to the dashboard</a></div>';
     if (!S.rvLoaded) { rvLoad(); return '<div class="card muted">Loading sites...</div>'; }
     if (routeObj && routeObj.key) return stDetail(routeObj);
-    var st = stStats(), f = S.stf, nFilt = stFilterCount();
-    var h = '<div class="stpage' + (S.stFiltersOpen ? ' st-filters-open' : '') + '"><div class="hd sthd"><div><h1>Sites <span class="stpill" title="Only you can see Sites. Brad still has Site Screening and the shared map for the existing list. Nothing is emailed.">Preview, only you</span></h1>' +
+    var co = stRouteCounty(routeObj), st = stStats(co), f = S.stf, nFilt = stFilterCount();
+    var h = '<div class="stpage' + (S.stFiltersOpen ? ' st-filters-open' : '') + '"><div class="hd sthd"><div><h1>' + esc(co.name) + ' <span class="stpill" title="Only you can see Sites. Brad still has Site Screening and the shared map for the existing list. Nothing is emailed.">Preview, only you</span></h1>' +
       '<div class="sub">' + st.total.toLocaleString() + ' sites · A ' + st.by.A + ' · B ' + st.by.B + ' · C ' + st.by.C + ' · D ' + (st.by.D || 0) + ' · Pass ' + st.by.Pass + '</div></div>' +
-      '<div class="r">' + screeningToolBtn(screeningToolUrl(), 'btn pri st-mapbtn') + '</div></div>' +
+      '<div class="r">' + screeningToolBtn(screeningToolUrl(co), 'btn pri st-mapbtn') + '</div></div>' +
       '<div class="card stcard" style="padding:0;overflow:hidden"><div class="toolbar rvtool sttool">' +
       '<input class="search" data-stf="q" placeholder="Search APN, address, site ID, notes" value="' + esc(f.q) + '" inputmode="search">' +
       '<div class="seg rvview stviews">' + [['', 'All'], ['ungraded', 'Not graded (' + (st.total - st.graded) + ')'], ['ab', 'A or B (' + (st.by.A + st.by.B) + ')'], ['pursue', 'Pursue and up'], ['screening', 'On Site Screening']].map(function (v) {
@@ -1824,14 +1895,14 @@
 
   function stDetail(routeObj) {
     var it = stItemFromRoute(routeObj), r = it && it.r, p = it && it.p;
-    if (!r && !p) return '<div class="card">That site was not found. <a href="#/sites">Back to Sites</a></div>';
+    if (!r && !p) return '<div class="card">That site was not found. <a href="' + siteCountyHref(stRouteCounty(routeObj)) + '">Back to ' + esc(stRouteCounty(routeObj).name) + '</a></div>';
     var m = stRowModel(r, p, !r);
     if (r && (S.rvFacts[r.id] === undefined || !S.rvHist[r.id])) rvLoadDetail(r);
     var facts = r ? (S.rvFacts[r.id] || {}) : {};
     var assessor = stAssessor(r);
     var mu = r ? rvMapUrl(r) : (p && mapLink(p));
     var c = r || reviewCoordsFor(p);
-    var h = '<div class="hd"><div style="flex:1;min-width:220px"><div class="muted small"><a href="#/sites">Sites</a> &rsaquo;</div><h1>' + esc(m.title) + '</h1>' +
+    var h = '<div class="hd"><div style="flex:1;min-width:220px"><div class="muted small"><a href="' + siteCountyHref(stRouteCounty(routeObj)) + '">' + esc(stRouteCounty(routeObj).name) + '</a> &rsaquo;</div><h1>' + esc(m.title) + '</h1>' +
       '<div class="sub">' + esc(m.city) + (m.acres != null && m.acres !== '' ? ' · ' + Number(m.acres).toFixed(2) + ' ac' : '') + (m.units != null ? ' · ' + m.units + ' units' : '') +
       (r ? ' · ' + esc(r.site_key) : '') + (p && !r ? ' · ' + esc(p.code) : '') + '</div></div>' +
       '<div class="r">' + screeningToolBtn(mu, 'btn') +
