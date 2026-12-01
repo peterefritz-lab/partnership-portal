@@ -17,7 +17,7 @@
   }
 
   // ---------------------------------------------------------------- constants
-  var TABLES = ['members', 'deals', 'deal_terms', 'milestones', 'key_dates', 'todos', 'sites', 'site_parcels', 'comments', 'files', 'partnership', 'dd_templates', 'dd_template_items', 'dd_checklists', 'dd_items'];
+  var TABLES = ['members', 'deals', 'deal_terms', 'milestones', 'key_dates', 'todos', 'sites', 'site_parcels', 'comments', 'files', 'partnership', 'dd_templates', 'dd_template_items', 'dd_checklists', 'dd_items', 'relationships', 'relationship_deals', 'relationship_docs'];
   var KEY = { site_parcels: 'apn', members: 'email' };
   var DEAL_STATUS = ['Prospect', 'LOI drafted', 'LOI submitted', 'PSA negotiation', 'Feasibility', 'Closing', 'Closed', 'Dead'];
   var SITE_STATUS = ['New', 'Reviewing', 'Owner contacted', 'In talks', 'Pursue', 'Pass'];
@@ -34,7 +34,8 @@
     'Action list': 'ok', 'Viable': 'info', 'Viable, uncertain': 'warn', 'Impaired': 'bad', 'Disqualified': 'bad',
     'A': 'ok', 'B': 'info', 'C': 'warn', 'D': 'bad',
     'Not started': '', 'In progress': 'info', 'Issue': 'bad', 'N/A': 'gray', 'Med': 'warn',
-    'Confirmed': 'ok', 'Likely OK': 'info', 'Open': 'warn'
+    'Confirmed': 'ok', 'Likely OK': 'info', 'Open': 'warn',
+    'Committed': 'ok', 'Term sheet': 'info', 'Diligence': 'info', 'In discussion': 'info', 'Passed': 'gray', 'Inactive': 'gray'
   };
   var FIELD_NAMES = {
     status: 'status', priority: 'priority', owner: 'owner', notes: 'notes', contact: 'contact', title: 'title', name: 'name',
@@ -368,6 +369,8 @@
         if (S.rvOn) return stRedirectSites(p[1] ? 'from-screening' : null, p[1] || null);
         return { v: 'screening', code: p[1] || null };
       case 'templates': return { v: 'templates', id: p[1] || null };
+      case 'lenders': return { v: 'lenders' };
+      case 'investors': return { v: 'investors' };
       case 'activity': return { v: 'activity', focus: p[1] || null, focusKey: p[2] || null };
       case 'review':
         if (S.rvOn) return stRedirectSites('review', p[1] || null);
@@ -381,6 +384,8 @@
     if (r.v === 'sites') { var co = siteCountyBySlug(r.county) || defaultSiteCounty(); return (r.key || r.code) ? 'site ' + (r.key || r.code) : ((co && co.name) || 'Sites'); }
     if (r.v === 'screening' || r.v === 'review') return (r.key || r.code) ? 'site ' + (r.key || r.code) : 'Screening';
     if (r.v === 'templates') return 'Templates';
+    if (r.v === 'lenders') return 'Lenders';
+    if (r.v === 'investors') return 'Investors';
     return { dash: 'Dashboard', deals: 'Deals', todos: 'To-dos', partnership: 'Partnership', activity: 'Activity' }[r.v] || 'the portal';
   }
   function partnershipId() {
@@ -822,7 +827,7 @@
     var openT = liveTodos().filter(function (t) { return !t.done; }).length;
     var openP = liveTodos().filter(function (t) { return isPartnershipTodo(t) && !t.done; }).length;
     var side = '<aside class="side">' + brandMark() + '<nav class="nav"><small>Workspace</small>' +
-      nav('#/', 'Dashboard', r.v === 'dash') + nav('#/partnership', 'Partnership', r.v === 'partnership', openP) + nav('#/todos', 'To-dos', r.v === 'todos', openT) + nav('#/templates', 'Templates', r.v === 'templates') + nav('#/activity', 'Activity log', r.v === 'activity') +
+      nav('#/', 'Dashboard', r.v === 'dash') + nav('#/partnership', 'Partnership', r.v === 'partnership', openP) + nav('#/todos', 'To-dos', r.v === 'todos', openT) + nav('#/templates', 'Templates', r.v === 'templates') + nav('#/lenders', 'Lenders', r.v === 'lenders') + nav('#/investors', 'Investors', r.v === 'investors') + nav('#/activity', 'Activity log', r.v === 'activity') +
       '<small>Deals</small>' + deals.map(function (d) { return nav('#/deal/' + encodeURIComponent(d.slug), d.name, r.v === 'deal' && r.slug === d.slug); }).join('') +
       '<button class="add" data-act="addDeal">+ Add deal</button>' +
       (S.rvOn
@@ -832,9 +837,11 @@
         : ('<small>Screening</small>' + nav('#/screening', 'Site screening', r.v === 'screening', activeSites().length))) + '</nav>' +
       '<div class="me">' + av(S.me.display_name) + '<div><div class="t">' + esc(S.me.full_name || S.me.display_name) + '</div><div class="s"><button data-act="signOut">Sign out</button></div></div></div></aside>';
     var tab = function (href, ic, label, on) { return '<a href="' + href + '" class="' + (on ? 'on' : '') + '"><i>' + ic + '</i>' + label + '</a>'; };
-    var tabbar = '<nav class="tabbar">' + tab('#/', '&#8962;', 'Home', r.v === 'dash') + tab('#/todos', '&#9745;', 'To-dos', r.v === 'todos') + tab('#/templates', '&#128196;', 'Templates', r.v === 'templates') + tab('#/deals', '&#9776;', 'Deals', r.v === 'deals' || r.v === 'deal') + tab('#/partnership', '&#128188;', 'Partnership', r.v === 'partnership') + (S.rvOn ? tab(siteCountyHref(defaultSiteCounty()), '&#9873;', 'Sites', r.v === 'sites' || r.v === 'review' || r.v === 'screening') : tab('#/screening', '&#9873;', 'Screening', r.v === 'screening')) + tab('#/activity', '&#128172;', 'Activity', r.v === 'activity') + '</nav>';
+    var tabbar = '<nav class="tabbar">' + tab('#/', '&#8962;', 'Home', r.v === 'dash') + tab('#/todos', '&#9745;', 'To-dos', r.v === 'todos') + tab('#/templates', '&#128196;', 'Templates', r.v === 'templates') + tab('#/deals', '&#9776;', 'Deals', r.v === 'deals' || r.v === 'deal') + tab('#/partnership', '&#128188;', 'Partnership', r.v === 'partnership') + (S.rvOn ? tab(siteCountyHref(defaultSiteCounty()), '&#9873;', 'Sites', r.v === 'sites' || r.v === 'review' || r.v === 'screening') : tab('#/screening', '&#9873;', 'Screening', r.v === 'screening')) + tab('#/activity', '&#128172;', 'Activity', r.v === 'activity') + '<button type="button" class="moretab' + (r.v === 'lenders' || r.v === 'investors' || S.moreNav ? ' on' : '') + '" data-act="moreNav"><i>&#8943;</i>More</button></nav>';
     return '<div class="app">' + side + '<div class="main"><div class="top">' + brandMark('top-brand') + '<input class="search" data-gsearch placeholder="Search sites, APN, notes (Enter)" value=""><div class="pres" id="pres">' + statusHtml() + '</div></div>' +
-      '<div class="page' + (r.v === 'screening' || r.v === 'review' || r.v === 'sites' || r.v === 'deal' || r.v === 'templates' ? ' wide' : '') + '">' + body + '</div></div>' + tabbar + '</div>';
+      '<div class="page' + (r.v === 'screening' || r.v === 'review' || r.v === 'sites' || r.v === 'deal' || r.v === 'templates' || r.v === 'lenders' || r.v === 'investors' ? ' wide' : '') + '">' + body + '</div></div>' + tabbar +
+      (S.moreNav ? ('<div class="rel-more-scrim" data-act="moreNavClose"></div><div class="rel-more" role="dialog" aria-label="More"><div class="rel-more-hd"><b>More</b><button type="button" class="btn sm" data-act="moreNavClose">Close</button></div><a href="#/lenders" data-act="moreNavClose">Lenders</a><a href="#/investors" data-act="moreNavClose">Investors</a></div>') : '') +
+      '</div>';
   }
 
   function isEditing() {
@@ -857,6 +864,8 @@
       else if (r.v === 'todos') body = vTodos();
       else if (r.v === 'partnership') body = vPartnership();
       else if (r.v === 'templates') body = vTemplates(r);
+      else if (r.v === 'lenders') body = vLenders();
+      else if (r.v === 'investors') body = vInvestors();
       else if (r.v === 'sites') body = vSites(r);
       else if (r.v === 'screening') body = vScreening(r.code);
       else if (r.v === 'activity') body = vActivity();
@@ -928,7 +937,7 @@
     if (v === undefined) { toast(el.getAttribute('data-type') === 'url' ? 'Links must start with https://' : 'That value is not a number', true); el.value = row[f] == null ? '' : row[f]; return; }
     if (v === null && el.hasAttribute('data-req')) { el.value = row[f] == null ? '' : row[f]; return; }
     var cur = row[f]; if (cur === undefined) cur = null;
-    if (f === 'due_date' || f === 'date') cur = cur ? String(cur).slice(0, 10) : null;
+    if (f === 'due_date' || f === 'date' || f === 'last_contact' || f === 'doc_date') cur = cur ? String(cur).slice(0, 10) : null;
     if (String(cur) === String(v)) return;
     var patch = {}; patch[f] = v;
     if (t === 'sites' && f === 'code') {
@@ -942,6 +951,13 @@
   root.addEventListener('change', function (e) {
     var el = e.target;
     if (el.hasAttribute('data-save') && (el.tagName === 'SELECT' || el.type === 'checkbox' || el.type === 'date')) commit(el);
+    if (el.hasAttribute('data-rel-deal') && el.value) {
+      var rid = el.getAttribute('data-rel-deal'), did = el.value;
+      el.value = '';
+      if (rid && did && !(S.relationship_deals || []).some(function (x) { return x.relationship_id === rid && x.deal_id === did; })) {
+        insert('relationship_deals', { relationship_id: rid, deal_id: did });
+      }
+    }
     if (el.hasAttribute('data-filter')) {
       var k = el.getAttribute('data-filter');
       S.f[k] = el.type === 'checkbox' ? el.checked : el.value;
@@ -968,6 +984,8 @@
       el.blur(); return;
     }
     if (e.key === 'Enter' && el.hasAttribute('data-add')) { e.preventDefault(); addFromInput(el); return; }
+    if (e.key === 'Enter' && el.hasAttribute('data-rel-new')) { e.preventDefault(); var b = root.querySelector('[data-act="relAdd"][data-kind="' + el.getAttribute('data-kind') + '"]'); if (b) ACTS.relAdd(b); return; }
+    if (e.key === 'Enter' && el.hasAttribute('data-reldoc-new')) { e.preventDefault(); var db = root.querySelector('[data-act="relDocAdd"][data-kind="' + el.getAttribute('data-kind') + '"]'); if (db) ACTS.relDocAdd(db); return; }
     if (e.key === 'Enter' && el.hasAttribute('data-addapn')) { e.preventDefault(); addApn(el); return; }
     if (e.key === 'Enter' && el.hasAttribute('data-gsearch')) {
       e.preventDefault(); S.f = { q: el.value, status: '', priority: '', owner: '', cat: '', flagged: false };
@@ -1461,6 +1479,37 @@
       if (!confirm('Remove ' + b.getAttribute('data-label') + '? This is recorded in the activity log.')) return;
       del(b.getAttribute('data-t'), b.getAttribute('data-id'));
     },
+    moreNav: function () { S.moreNav = !S.moreNav; render(); },
+    moreNavClose: function () { S.moreNav = false; render(); },
+    relAdd: async function (b) {
+      var kind = b.getAttribute('data-kind') || 'lender';
+      var nameEl = root.querySelector('[data-rel-new="name"][data-kind="' + kind + '"]');
+      var firmEl = root.querySelector('[data-rel-new="firm"][data-kind="' + kind + '"]');
+      var name = nameEl && nameEl.value.trim();
+      if (!name) { toast('Enter a name', true); return; }
+      var n = (S.relationships || []).filter(function (r) { return r.kind === kind; }).length;
+      var r = await insert('relationships', { kind: kind, name: name, firm: (firmEl && firmEl.value.trim()) || null, sort: n });
+      if (r && nameEl) nameEl.value = '';
+      if (r && firmEl) firmEl.value = '';
+    },
+    relDocAdd: async function (b) {
+      var kind = b.getAttribute('data-kind') || 'lender';
+      var titleEl = root.querySelector('[data-reldoc-new="title"][data-kind="' + kind + '"]');
+      var urlEl = root.querySelector('[data-reldoc-new="url"][data-kind="' + kind + '"]');
+      var title = titleEl && titleEl.value.trim();
+      var url = urlEl && urlEl.value.trim();
+      if (!title) { toast('Enter a title', true); return; }
+      if (url && !safeUrl(url)) { toast('Links must start with https://', true); return; }
+      var n = (S.relationship_docs || []).filter(function (d) { return d.kind === kind; }).length;
+      var r = await insert('relationship_docs', { kind: kind, title: title, url: url || null, sort: n });
+      if (r && titleEl) titleEl.value = '';
+      if (r && urlEl) urlEl.value = '';
+    },
+    relDealOff: function (b) {
+      var rid = b.getAttribute('data-rid'), did = b.getAttribute('data-deal');
+      var row = (S.relationship_deals || []).find(function (x) { return x.relationship_id === rid && x.deal_id === did; });
+      if (row) del('relationship_deals', row.id);
+    },
     flag: function (b) { var s = siteById(b.getAttribute('data-id')); if (s) save('sites', s.id, { flagged: !s.flagged }); },
     addDeal: async function () {
       var name = prompt('Name of the new deal (for example: Oak Street, Escondido)'); if (!name || !name.trim()) return;
@@ -1590,6 +1639,151 @@
     if (S.session && /access_token=/.test(location.hash)) history.replaceState(null, '', location.pathname + '#/');
     boot();
   });
+
+
+  var REL_STATUS = ['Prospect', 'Introduced', 'In discussion', 'Diligence', 'Term sheet', 'Committed', 'Passed', 'Inactive'];
+  var REL_TYPE = {
+    lender: ['Bank', 'Credit union', 'Private lender', 'Hard money', 'Agency', 'Other'],
+    investor: ['LP', 'Preferred equity', 'Co-GP', 'Family office', 'Institutional', 'Individual', 'Other']
+  };
+  var REL_DOC_TYPE = ['Term sheet', 'LOI', 'NDA', 'Commitment letter', 'Subscription', 'Operating agreement', 'Other'];
+
+  function relIsPhone() { return window.matchMedia && window.matchMedia('(max-width:760px)').matches; }
+  function relRows(kind) {
+    return (S.relationships || []).filter(function (r) { return r.kind === kind; })
+      .sort(function (a, b) { return (a.sort - b.sort) || String(a.name || '').localeCompare(b.name || ''); });
+  }
+  function relDocsOf(kind) {
+    return (S.relationship_docs || []).filter(function (d) { return d.kind === kind; })
+      .sort(function (a, b) {
+        var da = a.doc_date ? String(a.doc_date).slice(0, 10) : '';
+        var db = b.doc_date ? String(b.doc_date).slice(0, 10) : '';
+        return db.localeCompare(da) || (a.sort - b.sort) || String(a.title || '').localeCompare(b.title || '');
+      });
+  }
+  function relDealIds(rid) {
+    return (S.relationship_deals || []).filter(function (x) { return x.relationship_id === rid; }).map(function (x) { return x.deal_id; });
+  }
+  function relAmt(v) {
+    if (v == null || v === '') return '';
+    var n = Number(v);
+    return isFinite(n) ? String(n) : String(v);
+  }
+  function relDealCell(r) {
+    var ids = relDealIds(r.id);
+    var chips = ids.map(function (id) {
+      var d = dealById(id);
+      if (!d) return '';
+      return '<span class="rel-chip">' + esc(d.name) +
+        '<button type="button" class="x" title="Remove deal" data-act="relDealOff" data-rid="' + esc(r.id) + '" data-deal="' + esc(id) + '">&times;</button></span>';
+    }).join('');
+    var left = activeDeals().filter(function (d) { return ids.indexOf(d.id) < 0; });
+    var add = left.length
+      ? '<select class="box rel-deal-add" data-rel-deal="' + esc(r.id) + '"><option value="">Add deal</option>' +
+        left.map(function (d) { return '<option value="' + esc(d.id) + '">' + esc(d.name) + '</option>'; }).join('') + '</select>'
+      : '';
+    return '<div class="rel-deals">' + chips + add + '</div>';
+  }
+  function relRowCells(r, kind) {
+    return '<td>' + inl('relationships', r.id, 'name', r.name || '', { b: true, req: 1, ph: 'Name' }) + delBtn('relationships', r.id, r.name || 'this contact') + '</td>' +
+      '<td>' + inl('relationships', r.id, 'firm', r.firm || '', { ph: 'Firm / entity' }) + '</td>' +
+      '<td>' + box('relationships', r.id, 'type', r.type || '', REL_TYPE[kind], 'Type') + '</td>' +
+      '<td>' + relDealCell(r) + '</td>' +
+      '<td>' + pill('relationships', r.id, 'status', r.status || '', REL_STATUS, 'Status') + '</td>' +
+      '<td>' + inl('relationships', r.id, 'commitment_amount', relAmt(r.commitment_amount), { type: 'num', ph: 'Amount' }) + '</td>' +
+      '<td>' + pill('relationships', r.id, 'owner', r.owner || '', ownerOpts(), 'Owner') + '</td>' +
+      '<td>' + dateIn('relationships', r.id, 'last_contact', r.last_contact) + '</td>' +
+      '<td>' + inl('relationships', r.id, 'next_step', r.next_step || '', { multi: 1, ph: 'Next step' }) + '</td>' +
+      '<td>' + inl('relationships', r.id, 'notes', r.notes || '', { multi: 1, ph: 'Notes' }) + '</td>';
+  }
+  function relCard(r, kind) {
+    return '<article class="rel-card">' +
+      '<div class="rel-card-hd">' + inl('relationships', r.id, 'name', r.name || '', { b: true, req: 1, ph: 'Name' }) + delBtn('relationships', r.id, r.name || 'this contact') + '</div>' +
+      '<label>Firm / entity' + inl('relationships', r.id, 'firm', r.firm || '', { ph: 'Firm / entity' }) + '</label>' +
+      '<div class="rel-2">' +
+        '<label>Type' + box('relationships', r.id, 'type', r.type || '', REL_TYPE[kind], 'Type') + '</label>' +
+        '<label>Status' + pill('relationships', r.id, 'status', r.status || '', REL_STATUS, 'Status') + '</label>' +
+      '</div>' +
+      '<label>Deal(s)' + relDealCell(r) + '</label>' +
+      '<div class="rel-2">' +
+        '<label>Commitment' + inl('relationships', r.id, 'commitment_amount', relAmt(r.commitment_amount), { type: 'num', ph: 'Amount' }) + '</label>' +
+        '<label>Owner' + pill('relationships', r.id, 'owner', r.owner || '', ownerOpts(), 'Owner') + '</label>' +
+      '</div>' +
+      '<label>Last contact' + dateIn('relationships', r.id, 'last_contact', r.last_contact) + '</label>' +
+      '<label>Next step' + inl('relationships', r.id, 'next_step', r.next_step || '', { multi: 1, ph: 'Next step' }) + '</label>' +
+      '<label>Notes' + inl('relationships', r.id, 'notes', r.notes || '', { multi: 1, ph: 'Notes' }) + '</label>' +
+    '</article>';
+  }
+  function relAddRow(kind, noun) {
+    return '<div class="addrow rel-add">' +
+      '<input class="txt" data-rel-new="name" data-kind="' + esc(kind) + '" placeholder="Name">' +
+      '<input class="txt" data-rel-new="firm" data-kind="' + esc(kind) + '" placeholder="Firm / entity">' +
+      '<button type="button" class="btn sm" data-act="relAdd" data-kind="' + esc(kind) + '">Add ' + esc(noun) + '</button></div>';
+  }
+  function relDocCells(d) {
+    var deals = activeDeals();
+    var dealSel = '<select class="box" ' + attrs('relationship_docs', d.id, 'deal_id') + '><option value="">Deal</option>' +
+      deals.map(function (x) { return '<option value="' + esc(x.id) + '"' + (d.deal_id === x.id ? ' selected' : '') + '>' + esc(x.name) + '</option>'; }).join('') + '</select>';
+    var link = inl('relationship_docs', d.id, 'url', d.url || '', { type: 'url', ph: 'https://' });
+    if (d.url) link += ' <a class="btn sm link" href="' + esc(d.url) + '" target="_blank" rel="noopener">Open</a>';
+    return '<td>' + inl('relationship_docs', d.id, 'title', d.title || '', { b: true, req: 1, ph: 'Title' }) + delBtn('relationship_docs', d.id, d.title || 'this document') + '</td>' +
+      '<td>' + box('relationship_docs', d.id, 'type', d.type || '', REL_DOC_TYPE, 'Type') + '</td>' +
+      '<td>' + link + '</td>' +
+      '<td>' + dealSel + '</td>' +
+      '<td>' + dateIn('relationship_docs', d.id, 'doc_date', d.doc_date) + '</td>';
+  }
+  function relDocCard(d) {
+    var deals = activeDeals();
+    var dealSel = '<select class="box" ' + attrs('relationship_docs', d.id, 'deal_id') + '><option value="">Deal</option>' +
+      deals.map(function (x) { return '<option value="' + esc(x.id) + '"' + (d.deal_id === x.id ? ' selected' : '') + '>' + esc(x.name) + '</option>'; }).join('') + '</select>';
+    return '<article class="rel-card">' +
+      '<div class="rel-card-hd">' + inl('relationship_docs', d.id, 'title', d.title || '', { b: true, req: 1, ph: 'Title' }) + delBtn('relationship_docs', d.id, d.title || 'this document') + '</div>' +
+      '<div class="rel-2"><label>Type' + box('relationship_docs', d.id, 'type', d.type || '', REL_DOC_TYPE, 'Type') + '</label>' +
+        '<label>Date' + dateIn('relationship_docs', d.id, 'doc_date', d.doc_date) + '</label></div>' +
+      '<label>Deal' + dealSel + '</label>' +
+      '<label>Link' + inl('relationship_docs', d.id, 'url', d.url || '', { type: 'url', ph: 'https://' }) +
+        (d.url ? ' <a class="btn sm link" href="' + esc(d.url) + '" target="_blank" rel="noopener">Open</a>' : '') + '</label>' +
+    '</article>';
+  }
+  function relDocAdd(kind) {
+    return '<div class="addrow rel-add">' +
+      '<input class="txt" data-reldoc-new="title" data-kind="' + esc(kind) + '" placeholder="Title">' +
+      '<input class="txt" data-reldoc-new="url" data-kind="' + esc(kind) + '" placeholder="https://">' +
+      '<button type="button" class="btn sm" data-act="relDocAdd" data-kind="' + esc(kind) + '">Add document</button></div>';
+  }
+  function vRel(kind) {
+    var title = kind === 'investor' ? 'Investors' : 'Lenders';
+    var noun = kind === 'investor' ? 'investor' : 'lender';
+    var rows = relRows(kind);
+    var docs = relDocsOf(kind);
+    var phone = relIsPhone();
+    var h = '<div class="hd"><div><h1>' + esc(title) + '</h1></div><div class="r">' +
+      (rows.length ? '<span class="muted small">' + rows.length + '</span>' : '') + '</div></div>';
+    if (phone) {
+      h += '<div class="rel-cards">' + rows.map(function (r) { return relCard(r, kind); }).join('') + '</div>';
+    } else {
+      h += '<div class="card rel-wrap"><div class="tbl-scroll"><table class="t rel-table"><thead><tr>' +
+        '<th>Name</th><th>Firm / entity</th><th>Type</th><th>Deal(s)</th><th>Status</th><th>Commitment</th><th>Owner</th><th>Last contact</th><th>Next step</th><th>Notes</th>' +
+        '</tr></thead><tbody>' +
+        rows.map(function (r) { return '<tr>' + relRowCells(r, kind) + '</tr>'; }).join('') +
+        '</tbody></table></div></div>';
+    }
+    h += relAddRow(kind, noun);
+    h += '<div class="hd rel-doc-hd"><div><h2>Documents</h2></div><div class="r">' +
+      (docs.length ? '<span class="muted small">' + docs.length + '</span>' : '') + '</div></div>';
+    if (phone) {
+      h += '<div class="rel-cards">' + docs.map(relDocCard).join('') + '</div>';
+    } else {
+      h += '<div class="card rel-wrap"><div class="tbl-scroll"><table class="t rel-table"><thead><tr>' +
+        '<th>Title</th><th>Type</th><th>Link</th><th>Deal</th><th>Date</th></tr></thead><tbody>' +
+        docs.map(function (d) { return '<tr>' + relDocCells(d) + '</tr>'; }).join('') +
+        '</tbody></table></div></div>';
+    }
+    h += relDocAdd(kind);
+    return h;
+  }
+  function vLenders() { return vRel('lender'); }
+  function vInvestors() { return vRel('investor'); }
 
 
   // ---------------------------------------------------------------- Sites (merged Site Screening + Site Review)
