@@ -361,6 +361,57 @@ select.pill.gray{background-color:var(--graybg);color:var(--gray)}
   .ddbar{width:64px}
 }
 
+/* Due diligence working grid */
+.ddcard{overflow:hidden}
+.ddfilters{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;padding:8px 0}
+.ddfilters .search{flex:1 1 160px;min-width:140px;max-width:260px}
+.ddchk{display:inline-flex;gap:6px;align-items:center;white-space:nowrap}
+.ddgrid-wrap{min-height:240px}
+.ddgrid-wrap .tbl-wrap{max-height:min(70vh, 720px)}
+table.t.dd-table{min-width:1760px;border-collapse:separate;border-spacing:0}
+table.t.dd-table th,table.t.dd-table td{padding:4px 6px;vertical-align:top;background:#fff;border-bottom:1px solid var(--line2)}
+table.t.dd-table thead th{position:sticky;top:0;z-index:3;background:var(--panel);font-size:11px;font-weight:650;white-space:nowrap;box-shadow:0 1px 0 var(--line)}
+table.t.dd-table .dd-col-cat{position:sticky;left:0;z-index:2;min-width:168px;max-width:200px;background:#fff}
+table.t.dd-table .dd-col-item{position:sticky;left:168px;z-index:2;min-width:220px;max-width:280px;background:#fff;box-shadow:6px 0 8px -6px rgba(17,24,39,.16)}
+table.t.dd-table thead th.dd-col-cat,table.t.dd-table thead th.dd-col-item{z-index:4;background:var(--panel)}
+table.t.dd-table .dd-col-cat select.box{width:100%;max-width:180px;font-size:12px}
+table.t.dd-table .dd-title{width:100%;min-width:0;font-weight:600}
+table.t.dd-table .ddowner{width:110px}
+table.t.dd-table .dd-col-text{min-width:170px;max-width:220px}
+table.t.dd-table .dd-cellta{width:100%;min-height:42px;resize:vertical;font-size:12px;line-height:1.3}
+table.t.dd-table .dd-col-doc{min-width:140px}
+table.t.dd-table .dd-docin{width:110px}
+table.t.dd-table .dd-col-upd{min-width:110px;white-space:nowrap}
+table.t.dd-table .dd-col-com{min-width:96px;white-space:nowrap}
+table.t.dd-table tr.flag td{background:#fef7f7}
+table.t.dd-table tr.flag .dd-col-cat,table.t.dd-table tr.flag .dd-col-item{background:#fef7f7}
+table.t.dd-table tr.overdue .dd-overdue, .dd-overdue input.date{box-shadow:inset 0 0 0 1px var(--bad)}
+table.t.dd-table tr.dd-ghead td{position:sticky;left:0;background:var(--graybg);padding:0;border-bottom:1px solid var(--line)}
+table.t.dd-table tr.dd-ghead .ddsec-h{padding:6px 10px}
+table.t.dd-table tr.dd-threadrow td{background:#fafbff;padding:8px 12px}
+.dd-flag{border:1px solid var(--line);background:#fff;color:var(--tx2);border-radius:999px;padding:2px 8px;font:inherit;font-size:11px;font-weight:650;cursor:pointer}
+.dd-flag.on{background:var(--badbg);color:var(--bad);border-color:#fecaca}
+.dd-com.on{background:var(--accbg);color:var(--acc)}
+.dd-acts{display:flex;gap:6px;align-items:center;margin-top:2px}
+.dd-doc{display:flex;gap:4px;align-items:center}
+.dd-cards{display:none}
+@media (max-width:760px){
+  .dd-cards{display:block}
+  .ddgrid-wrap{display:none}
+  .dd-card{border:1px solid var(--line);border-radius:10px;padding:10px;margin:0 0 10px;background:#fff}
+  .dd-card.flag{border-color:#fecaca;background:#fef7f7}
+  .dd-card-top{display:flex;gap:8px;align-items:center;margin-bottom:6px}
+  .dd-card-top select.box{flex:1;min-width:0}
+  .dd-card-title{margin-bottom:8px}
+  .dd-card-title .inl{width:100%;font-weight:650}
+  .dd-card-meta{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px}
+  .dd-card-meta label,.dd-card-field{display:flex;flex-direction:column;gap:3px;font-size:11px;color:var(--tx3);font-weight:600}
+  .dd-card-field{margin-bottom:8px}
+  .dd-card-field .inl{font-weight:400;color:var(--tx);font-size:13px;width:100%}
+  .dd-card-foot{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:4px}
+  .dd-thread{margin-top:10px;padding-top:8px;border-top:1px solid var(--line2)}
+}
+
 /* Sites list: compact header, table fills leftover viewport, tighter rows */
 .stpage{display:flex;flex-direction:column;min-height:calc(100vh - 56px);min-height:calc(100dvh - 56px)}
 .stpage .sthd{margin-bottom:4px;align-items:center;gap:6px}
