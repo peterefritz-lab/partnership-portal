@@ -836,11 +836,11 @@
   var RV_PAGE = 50;
   var RV_TARGET = ['San Marcos', 'Vista', 'Carlsbad', 'Escondido'];
   var RV_OWNER = { religious: 'church', hoa: 'HOA', public: 'public agency', school: 'school', utility: 'utility', nonprofit_club: 'club' };
-  var RV_LIST_COLS = 'id,site_key,review_rank,tool_rank,qc_rank,qc_class,qc_reason,jurisdiction,juris_code,community,address,apns,acres,est_units,zones,tool_status,potential,owner_bucket,owner_type,flag_zoning,flag_slope,slope_pct,qc_note,flags_text,lat,lon,source,in_default_view,status,deal_id,updated_at,updated_by';
+  var RV_LIST_COLS = 'id,site_key,review_rank,tool_rank,qc_rank,qc_class,qc_reason,jurisdiction,juris_code,community,address,apns,acres,est_units,zones,tool_status,potential,owner_bucket,owner_type,flag_zoning,flag_slope,slope_pct,qc_note,flags_text,lat,lon,source,in_default_view,status,deal_id,grade,grade_note,graded_by,graded_at,updated_at,updated_by';
   S.rvOn = false; S.rvLoaded = false; S.rvLoading = false;
-  S.review_sites = []; S.rvGrades = []; S.rvGraded = []; S.rvComments = []; S.rvPrefs = null; S.rvHist = {}; S.rvFacts = {};
-  S.rvf = { q: '', city: '', mine: '', status: '', flag: '', view: '', page: 1 };
-  S.rvReply = null; S.rvEditC = null; S.rvPartnerNames = [];
+  S.review_sites = []; S.rvComments = []; S.rvHist = {}; S.rvFacts = {};
+  S.rvf = { q: '', city: '', grade: '', status: '', flag: '', view: '', page: 1 };
+  S.rvReply = null; S.rvEditC = null;
 
   async function rvCheckFeature() {
     S.rvOn = false;
@@ -867,25 +867,13 @@
     try {
       var res = await Promise.all([
         rvFetchAll(function () { return sb.from('review_sites').select(RV_LIST_COLS).order('review_rank'); }),
-        rvFetchAll(function () { return sb.from('review_grades').select('*').order('review_site_id'); }),
-        rvFetchAll(function () { return sb.rpc('review_graded').select('*').order('review_site_id'); }),
-        rvFetchAll(function () { return sb.from('review_comments').select('*').order('created_at'); }),
-        sb.from('review_prefs').select('*').maybeSingle(),
-        sb.rpc('review_partners')
+        rvFetchAll(function () { return sb.from('review_comments').select('*').order('created_at'); })
       ]);
-      S.review_sites = res[0]; S.rvGrades = res[1]; S.rvGraded = res[2]; S.rvComments = res[3]; S.rvPrefs = res[4].data || null;
-      S.rvPartnerNames = ((res[5] && res[5].data) || []).map(function (x) { return x.display_name; });
+      S.review_sites = res[0]; S.rvComments = res[1];
       S.rvLoaded = true;
     } catch (e) { toast('Could not load the review list: ' + (e.message || e), true); }
     S.rvLoading = false;
     render();
-  }
-  async function rvRefreshGrades() {
-    try {
-      var g = await rvFetchAll(function () { return sb.from('review_grades').select('*').order('review_site_id'); });
-      var d = await rvFetchAll(function () { return sb.rpc('review_graded').select('*').order('review_site_id'); });
-      S.rvGrades = g; S.rvGraded = d;
-    } catch (e) { }
   }
   function rvApplyChange(p) {
     var t = p.table, n = p.new, o = p.old;
@@ -894,8 +882,6 @@
       var keep = {}; RV_LIST_COLS.split(',').forEach(function (k) { if (k in n) keep[k] = n[k]; });
       if (i >= 0) Object.assign(S.review_sites[i], keep); else S.review_sites.push(keep);
       delete S.rvHist[n.id];
-    } else if (t === 'review_grades') {
-      rvRefreshGrades().then(scheduleRender); return;
     } else if (t === 'review_comments' && n && n.id) {
       var j = S.rvComments.findIndex(function (x) { return x.id === n.id; });
       if (j >= 0) S.rvComments[j] = n; else S.rvComments.push(n);
@@ -907,17 +893,10 @@
   }
 
   // ------------------------------------------------ derived
-  function rvMine(sid) { var me = S.me && S.me.display_name; return S.rvGrades.find(function (g) { return g.review_site_id === sid && g.member === me; }) || null; }
-  function rvPartners() { return S.rvPartnerNames || []; }
-  function rvOtherGrades(sid) {
-    var me = S.me && S.me.display_name;
-    return S.rvGrades.filter(function (g) { return g.review_site_id === sid && g.member !== me && g.grade; });
-  }
-  function rvGradedBy(sid) { return S.rvGraded.filter(function (g) { return g.review_site_id === sid; }).map(function (g) { return g.member; }); }
-  function rvAgree(s) {
-    var m = rvMine(s.id); if (!m || !m.grade) return null;
-    var o = rvOtherGrades(s.id); if (!o.length) return null;
-    return o.every(function (g) { return g.grade === m.grade; }) ? 'agree' : 'disagree';
+  var RV_PURSUE = ['Pursue', 'Outreach', 'LOI'];
+  function rvGradedLine(s) {
+    if (!s.grade && !s.grade_note) return '<span class="muted small">Not graded yet</span>';
+    return '<span class="edtag">' + (s.grade ? 'Graded' : 'Note') + ' by <b>' + esc(s.graded_by || 'import') + '</b>, ' + esc(ago(s.graded_at)) + '</span>';
   }
   function rvCity(s) { return s.jurisdiction === 'Unincorporated San Diego County' ? 'Unincorporated County' : (s.jurisdiction || ''); }
   function rvTitle(s) {
@@ -950,11 +929,11 @@
       if (!s.in_default_view && s.source !== 'map') return false;
       if (f.city === '_target' ? RV_TARGET.indexOf(s.jurisdiction) < 0 : (f.city && s.jurisdiction !== f.city)) return false;
       if (f.status && s.status !== f.status) return false;
-      if (f.mine) { var m = rvMine(s.id), g = m && m.grade; if (f.mine === '_none' ? !!g : g !== f.mine) return false; }
+      if (f.grade && (f.grade === '_none' ? !!s.grade : s.grade !== f.grade)) return false;
       if (f.flag) { var fl = rvFlagsOf(s); if (f.flag === '_none' ? fl.length : fl.indexOf(f.flag) < 0) return false; }
-      if (f.view === 'disagree' && rvAgree(s) !== 'disagree') return false;
-      if (f.view === 'agree' && rvAgree(s) !== 'agree') return false;
-      if (f.view === 'needs') { var mm = rvMine(s.id); if ((mm && mm.grade) || !rvGradedBy(s.id).length) return false; }
+      if (f.view === 'ungraded' && s.grade) return false;
+      if (f.view === 'ab' && s.grade !== 'A' && s.grade !== 'B') return false;
+      if (f.view === 'pursue' && RV_PURSUE.indexOf(s.status) < 0) return false;
       if (q) {
         var hay = (s.site_key + ' ' + (s.address || '') + ' ' + (s.jurisdiction || '') + ' ' + (s.community || '') + ' ' + (s.zones || '')).toLowerCase();
         var apnHit = qd.length >= 3 && (s.apns || []).some(function (a) { return a.indexOf(qd) >= 0; });
@@ -965,28 +944,14 @@
   }
 
   // ------------------------------------------------ list view
-  function rvGradeSeg(s, mine) {
-    var g = mine && mine.grade;
+  function rvGradeSeg(s) {
+    var g = s.grade;
     return '<div class="seg rvg">' + RV_GRADES.map(function (x) {
       return '<button data-rv="grade" data-id="' + esc(s.id) + '" data-v="' + x + '" class="' + (g === x ? 'on ' + RV_GTONE[x] : '') + '" aria-pressed="' + (g === x) + '">' + x + '</button>';
     }).join('') + '</div>';
   }
   function rvStatusSel(s) {
     return '<select class="pill ' + (RV_TONE[s.status] || '') + '" data-rvstatus="' + esc(s.id) + '" aria-label="Status">' + RV_STATUS.map(function (x) { return '<option' + (x === s.status ? ' selected' : '') + '>' + x + '</option>'; }).join('') + '</select>';
-  }
-  function rvPartnerHtml(s) {
-    var mine = rvMine(s.id), myG = mine && mine.grade, vis = rvOtherGrades(s.id), by = rvGradedBy(s.id);
-    var out = rvPartners().map(function (name) {
-      var g = vis.find(function (x) { return x.member === name; });
-      if (g) return '<span class="rvp">' + av(name, 'sm') + '<span class="chip ' + (RV_GTONE[g.grade] || '') + '">' + esc(g.grade) + '</span></span>';
-      if (by.indexOf(name) >= 0) return '<span class="rvp" title="' + esc(name) + ' has graded. Grade it yourself to see it.">' + av(name, 'sm') + '<span class="chip rvhid">Graded, hidden</span></span>';
-      return '<span class="rvp muted small">' + av(name, 'sm') + 'Not yet</span>';
-    }).join('');
-    if (!rvPartners().length) out = '<span class="muted small">Partner grades show here once Brad has access</span>';
-    var a = rvAgree(s);
-    if (a === 'agree') out += '<span class="chip ok rvbadge">Agree</span>';
-    if (a === 'disagree') out += '<span class="chip bad rvbadge">Disagree</span>';
-    return out;
   }
   function rvPager(total, page, pages) {
     if (pages <= 1) return '<div class="rvpager"><span class="muted small">' + total + ' site' + (total === 1 ? '' : 's') + '</span></div>';
@@ -1005,17 +970,17 @@
       '<span class="muted small rvrange">' + from + ' to ' + to + ' of ' + total.toLocaleString() + '</span></div>';
   }
   function rvRow(s) {
-    var mine = rvMine(s.id), nc = S.rvComments.filter(function (c) { return c.review_site_id === s.id && !c.deleted_at; }).length;
+    var nc = S.rvComments.filter(function (c) { return c.review_site_id === s.id && !c.deleted_at; }).length;
     var href = '#/review/' + encodeURIComponent(s.site_key), mu = rvMapUrl(s), gm = rvGmaps(s);
     return '<div class="rvrow" data-key="' + esc(s.site_key) + '">' +
       '<div class="rvrank">' + esc(s.review_rank) + '</div>' +
       '<div class="rvmain"><a class="site-link rvt" href="' + href + '">' + esc(rvTitle(s)) + '</a>' +
         '<div class="muted small">' + esc(rvCity(s)) + ' &middot; ' + esc(Number(s.acres).toFixed(2)) + ' ac &middot; ' + esc(s.est_units == null ? '?' : s.est_units) + ' units &middot; ' + esc(s.zones || '') + '</div>' +
         '<div class="rvchips">' + rvChips(s) + '</div></div>' +
-      '<div class="rvact"><div class="rvline"><span class="muted small rvlbl">You</span>' + rvGradeSeg(s, mine) + '</div>' +
-        '<div class="rvline rvpart">' + rvPartnerHtml(s) + '</div></div>' +
+      '<div class="rvact"><div class="rvline">' + rvGradeSeg(s) + '</div>' +
+        '<div class="rvline rvpart">' + rvGradedLine(s) + '</div></div>' +
       '<div class="rvside">' + rvStatusSel(s) + (s.deal_id ? '<span class="chip acc">In deals</span>' : '') +
-        '<div class="rvlinks"><a class="btn sm" href="' + href + '">Open' + (nc ? ' &middot; &#128172; ' + nc : '') + (mine && mine.note ? ' &middot; &#9998;' : '') + '</a>' +
+        '<div class="rvlinks"><a class="btn sm" href="' + href + '">Open' + (nc ? ' &middot; &#128172; ' + nc : '') + (s.grade_note ? ' &middot; &#9998;' : '') + '</a>' +
         (mu ? '<a class="btn sm" href="' + esc(mu) + '" target="_blank" rel="noopener noreferrer">Map</a>' : '') +
         (gm ? '<a class="btn sm" href="' + esc(gm) + '" target="_blank" rel="noopener noreferrer">Google</a>' : '') + '</div></div>' +
       '</div>';
@@ -1035,12 +1000,13 @@
       opts.map(function (o) { return '<option value="' + esc(o[0]) + '"' + (S.rvf[k] === o[0] ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join('') + '</select>';
   }
   function rvStats() {
-    var me = S.me.display_name, all = S.review_sites.filter(function (s) { return s.in_default_view || s.source === 'map'; });
-    var ids = {}; all.forEach(function (s) { ids[s.id] = 1; });
-    var mine = S.rvGrades.filter(function (g) { return g.member === me && g.grade && ids[g.review_site_id]; }).length;
-    var part = rvPartners().map(function (n) { return n + ' graded ' + S.rvGraded.filter(function (g) { return g.member === n && ids[g.review_site_id]; }).length; }).join(' &middot; ');
-    var dis = all.filter(function (s) { return rvAgree(s) === 'disagree'; }).length;
-    return { total: all.length, mine: mine, part: part, dis: dis };
+    var all = S.review_sites.filter(function (s) { return s.in_default_view || s.source === 'map'; });
+    var by = {}; RV_GRADES.forEach(function (g) { by[g] = 0; });
+    all.forEach(function (s) { if (s.grade) by[s.grade]++; });
+    var graded = RV_GRADES.reduce(function (n, g) { return n + by[g]; }, 0);
+    return { total: all.length, graded: graded, by: by,
+      pursue: all.filter(function (s) { return RV_PURSUE.indexOf(s.status) >= 0; }).length,
+      ab: by.A + by.B };
   }
   function vReview(key) {
     if (!S.rvOn) return '<div class="card"><h2>Not found</h2><p class="muted">This page is not available.</p><a class="btn" href="#/">Back to the dashboard</a></div>';
@@ -1049,18 +1015,16 @@
     var st = rvStats(), f = S.rvf;
     var cities = {}; S.review_sites.forEach(function (s) { if (s.in_default_view || s.source === 'map') cities[s.jurisdiction] = (cities[s.jurisdiction] || 0) + 1; });
     var cityOpts = [['_target', 'Target markets (San Marcos, Vista, Carlsbad, Escondido)']].concat(Object.keys(cities).sort().map(function (c) { return [c, (c === 'Unincorporated San Diego County' ? 'Unincorporated County' : c) + ' (' + cities[c] + ')']; }));
-    var reveal = !!(S.rvPrefs && S.rvPrefs.reveal_all);
     var h = '<div class="rvpreview">Preview: only you can see Site Review. Brad has no access and gets no emails or notifications until you turn it on for him.</div>' +
-      '<div class="hd"><div><h1>Site review</h1><div class="sub">' + st.total.toLocaleString() + ' sites in screening order, QC&#39;d top 100 first. You graded ' + st.mine + (st.part ? ' &middot; ' + st.part : '') + '</div></div>' +
-      '<div class="r"><div class="seg rvview">' + [['', 'All'], ['needs', 'Needs my grade'], ['disagree', 'Disagreements (' + st.dis + ')'], ['agree', 'Agreed']].map(function (v) {
+      '<div class="hd"><div><h1>Site review</h1><div class="sub">' + st.total.toLocaleString() + ' sites in screening order, QC&#39;d top 100 first. Graded ' + st.graded + ' (A ' + st.by.A + ' &middot; B ' + st.by.B + ' &middot; C ' + st.by.C + ' &middot; Pass ' + st.by.Pass + '). One shared grade per site: either of you can set or change it.</div></div>' +
+      '<div class="r"><div class="seg rvview">' + [['', 'All'], ['ungraded', 'Not graded (' + (st.total - st.graded) + ')'], ['ab', 'A or B (' + st.ab + ')'], ['pursue', 'Pursue and up (' + st.pursue + ')']].map(function (v) {
         return '<button data-rv="view" data-v="' + v[0] + '" class="' + (f.view === v[0] ? 'on' : '') + '">' + v[1] + '</button>'; }).join('') + '</div></div></div>' +
       '<div class="card" style="padding:0;overflow:hidden"><div class="toolbar rvtool">' +
       '<input class="search" data-filter="rv_q" data-rvf="q" placeholder="Search APN, address, site ID" value="' + esc(f.q) + '" inputmode="search">' +
       rvSel('city', 'All cities', cityOpts) +
-      rvSel('mine', 'My grade: any', [['_none', 'Not graded by me']].concat(RV_GRADES.map(function (g) { return [g, 'My grade ' + g]; }))) +
+      rvSel('grade', 'Any grade', [['_none', 'Not graded']].concat(RV_GRADES.map(function (g) { return [g, 'Grade ' + g]; }))) +
       rvSel('status', 'All statuses', RV_STATUS.map(function (x) { return [x, x]; })) +
       rvSel('flag', 'All flags', [['zoning', 'Zoning review'], ['slope', 'Steep slope'], ['qc', 'QC note'], ['owner', 'Owner type'], ['_none', 'No flags']]) +
-      '<label class="small rvrev" title="Show your partner&#39;s grades and notes even on sites you have not graded"><input type="checkbox" data-rv="reveal"' + (reveal ? ' checked' : '') + '> Reveal partner grades</label>' +
       '<button class="btn sm link" data-rv="clear">Clear filters</button></div>' +
       '<div id="rv-body">' + rvBody() + '</div></div>';
     return h;
@@ -1091,8 +1055,8 @@
   function rvHistLine(a) {
     var d = a.detail || {}, who = '<b>' + esc(a.actor || 'Import') + '</b>', t;
     if (a.kind === 'status') t = who + ' changed status from ' + esc(d.from || 'New') + ' to <b>' + esc(d.to) + '</b>';
-    else if (a.kind === 'grade' && d.to && d.from === d.to) t = who + ' updated their note';
-    else if (a.kind === 'grade') t = who + (d.to ? ' graded <b>' + esc(d.to) + '</b>' + (d.from ? ' (was ' + esc(d.from) + ')' : '') : (d.from ? ' cleared the grade (was ' + esc(d.from) + ')' : ' saved a note')) + (d.note_changed && d.to ? ', note updated' : '');
+    else if (a.kind === 'grade' && d.from === d.to) t = who + ' updated the notes';
+    else if (a.kind === 'grade') t = who + (d.to ? ' graded <b>' + esc(d.to) + '</b>' + (d.from ? ' (was ' + esc(d.from) + (d.prev_by && d.prev_by !== a.actor ? ', set by ' + esc(d.prev_by) : '') + ')' : '') : ' cleared the grade (was ' + esc(d.from) + ')') + (d.note_changed ? ', notes updated' : '');
     else if (a.kind === 'comment') t = who + ' ' + esc(d.action === 'replied' ? 'replied to a comment' : d.action === 'deleted' ? 'deleted a comment' : d.action === 'edited' ? 'edited a comment' : 'commented');
     else if (a.kind === 'deal') t = who + (d.to ? ' linked this site to the deal <b>' + esc(d.name || '') + '</b>' : ' removed the deal link');
     else if (a.kind === 'added') t = who + ' added this site from the map';
@@ -1118,7 +1082,7 @@
     var facts = S.rvFacts[s.id] || {}, hist = Array.isArray(S.rvHist[s.id]) ? S.rvHist[s.id] : [];
     var list = rvFiltered(), i = list.findIndex(function (x) { return x.id === s.id; });
     var prev = i > 0 ? list[i - 1].site_key : null, next = i >= 0 && i < list.length - 1 ? list[i + 1].site_key : null;
-    var mine = rvMine(s.id) || {}, mu = rvMapUrl(s), gm = rvGmaps(s);
+    var mu = rvMapUrl(s), gm = rvGmaps(s);
     var h = '<div class="rvpreview">Preview: only you can see Site Review.</div>';
     h += '<div class="rvnav"><a class="btn sm" href="#/review">&lsaquo; Back to list</a><span class="muted small">' + (i >= 0 ? (i + 1) + ' of ' + list.length + ' in this filter' : '') + '</span>' +
       '<span style="margin-left:auto;display:flex;gap:6px">' + (prev ? '<a class="btn sm" href="#/review/' + encodeURIComponent(prev) + '">&lsaquo; Prev</a>' : '') + (next ? '<a class="btn sm" href="#/review/' + encodeURIComponent(next) + '">Next &rsaquo;</a>' : '') + '</span></div>';
@@ -1154,22 +1118,14 @@
     h += '<details class="card o7 rvfd"' + (window.innerWidth > 760 ? ' open' : '') + '><summary class="ch"><h2>All site facts</h2><span class="muted small">From the screening tool (' + fr.length + ')</span></summary>' + (S.rvFacts[s.id] ? '<div class="rvfacts">' + fr.map(function (x) {
       return '<div class="k">' + esc(x[0]) + '</div><div class="v">' + esc(rvFmtVal(x[1])) + '</div>'; }).join('') + ((facts.addresses || []).length > 1 ? '<div class="k">Addresses</div><div class="v">' + esc(facts.addresses.join('; ')) + '</div>' : '') + '</div>' : '<div class="muted">Loading...</div>') + '</details>';
     h += '</div><div class="stack">';
-    // grade card
-    var others_ = rvPartners(), vis = rvOtherGrades(s.id), by = rvGradedBy(s.id), a = rvAgree(s);
-    h += '<div class="card rvgcard o2"><div class="ch"><h2>Your grade</h2>' + (a === 'agree' ? '<span class="chip ok">Agree</span>' : a === 'disagree' ? '<span class="chip bad">Disagree</span>' : '') + '</div>' +
-      rvGradeSeg(s, mine) + (mine.grade ? ' <button class="btn sm link" data-rv="clearGrade" data-id="' + esc(s.id) + '">Clear</button>' : '') +
-      '<label class="field" style="margin-top:10px"><span>Your notes (hidden from your partner until they grade)</span><textarea class="txt" rows="3" data-rvnote="' + esc(s.id) + '" placeholder="Why this grade, what to check">' + esc(mine.note || '') + '</textarea></label>' +
-      (mine.updated_at ? '<div class="edtag">Saved ' + esc(ago(mine.updated_at)) + '</div>' : '') +
-      '<div class="rvpg">' + others_.map(function (n) {
-        var g = vis.find(function (x) { return x.member === n; });
-        if (g) return '<div class="rvpgr">' + av(n, 'sm') + '<b>' + esc(n) + '</b><span class="chip ' + (RV_GTONE[g.grade] || '') + '">' + esc(g.grade) + '</span><span class="muted small">' + esc(ago(g.updated_at)) + '</span>' + (g.note ? '<p>' + esc(g.note) + '</p>' : '') + '</div>';
-        var all = S.rvGrades.find(function (x) { return x.review_site_id === s.id && x.member === n; });
-        if (by.indexOf(n) >= 0) return '<div class="rvpgr">' + av(n, 'sm') + '<b>' + esc(n) + '</b><span class="chip rvhid">Graded, hidden until you grade</span></div>';
-        return '<div class="rvpgr">' + av(n, 'sm') + '<b>' + esc(n) + '</b><span class="muted small">Not graded yet</span>' + (all && all.note ? '<p>' + esc(all.note) + '</p>' : '') + '</div>';
-      }).join('') + (others_.length ? '' : '<div class="muted small">Brad gets a grade line here once you turn Site Review on for him. His grade stays hidden from you until you grade, and yours from him.</div>') + '</div></div>';
+    // grade card (one shared grade and note; any member with access can change it)
+    h += '<div class="card rvgcard o2"><div class="ch"><h2>Grade</h2><span class="muted small">Shared. Either of you can change it.</span></div>' +
+      rvGradeSeg(s) + (s.grade ? ' <button class="btn sm link" data-rv="clearGrade" data-id="' + esc(s.id) + '">Clear</button>' : '') +
+      '<div style="margin-top:6px">' + rvGradedLine(s) + '</div>' +
+      '<label class="field" style="margin-top:10px"><span>Notes (shared)</span><textarea class="txt" rows="3" data-rvnote="' + esc(s.id) + '" placeholder="Why this grade, what to check">' + esc(s.grade_note || '') + '</textarea></label></div>';
     // status + deals
     var deal = s.deal_id ? dealById(s.deal_id) : null;
-    h += '<div class="card o4"><div class="ch"><h2>Status</h2>' + (s.updated_by ? '<span class="edtag">by <b>' + esc(s.updated_by) + '</b>, ' + esc(ago(s.updated_at)) + '</span>' : '') + '</div>' +
+    h += '<div class="card o4"><div class="ch"><h2>Status</h2>' + (s.updated_by ? '<span class="edtag">Last change by <b>' + esc(s.updated_by) + '</b>, ' + esc(ago(s.updated_at)) + '</span>' : '') + '</div>' +
       '<div class="rvsteps">' + RV_STATUS.map(function (x) { return '<button class="btn sm' + (s.status === x ? ' pri' : '') + '" data-rv="status" data-id="' + esc(s.id) + '" data-v="' + x + '">' + x + '</button>'; }).join('') + '</div>';
     if (deal) h += '<div class="rvdeal">In Active Deals: <a href="#/deal/' + esc(deal.slug) + '"><b>' + esc(deal.name) + '</b></a> <button class="btn sm link" data-rv="unlinkDeal" data-id="' + esc(s.id) + '">Unlink</button></div>';
     else if (s.status === 'Pursue' || s.status === 'Outreach' || s.status === 'LOI') {
@@ -1181,41 +1137,18 @@
     h += '</div>';
     // history
     h += '<div class="card o6"><div class="ch"><h2>Change history</h2></div>' + (S.rvHist[s.id] === 'loading' ? '<div class="muted">Loading...</div>' : hist.length ? hist.map(rvHistLine).join('') : '<div class="muted small">No changes yet.</div>') +
-      '<div class="muted small" style="margin-top:6px">Facts loaded ' + esc(ago(s.updated_at)) + '. A partner&#39;s grade changes show here after you grade.</div></div>';
+      '<div class="muted small" style="margin-top:6px">Facts loaded ' + esc(ago(s.updated_at)) + '.</div></div>';
     h += '</div></div>';
     return h;
   }
 
   // ------------------------------------------------ writes
-  async function rvSaveGrade(sid, patch) {
-    var me = S.me.display_name, cur = rvMine(sid), prev = cur ? Object.assign({}, cur) : null;
-    var row = Object.assign({ review_site_id: sid, member: me, grade: cur ? cur.grade : null, note: cur ? cur.note : null }, patch);
-    if (cur) Object.assign(cur, patch); else S.rvGrades.push(Object.assign({}, row, { updated_at: new Date().toISOString() }));
-    savingStart();
-    var r = await sb.from('review_grades').upsert(row, { onConflict: 'review_site_id,member' }).select();
-    savingEnd();
-    if (r.error) {
-      toast('Could not save: ' + r.error.message, true);
-      if (prev) Object.assign(cur, prev); else S.rvGrades = S.rvGrades.filter(function (g) { return !(g.review_site_id === sid && g.member === me); });
-    }
-    await rvRefreshGrades();
-    delete S.rvHist[sid];
-    var rr = route(); if (rr.v === 'review' && !rr.key) rvUpdateBody(); else render();
-  }
-  async function rvClearGrade(sid) {
-    var cur = rvMine(sid); if (!cur) return;
-    if (cur.note) return rvSaveGrade(sid, { grade: null });
-    savingStart();
-    var r = await sb.from('review_grades').delete().eq('review_site_id', sid).eq('member', S.me.display_name);
-    savingEnd();
-    if (r.error) toast('Could not clear: ' + r.error.message, true);
-    await rvRefreshGrades(); delete S.rvHist[sid]; render();
-  }
+  function rvSaveGrade(sid, patch) { return rvUpdateSite(sid, patch); }
   async function rvUpdateSite(sid, patch) {
     var s = S.review_sites.find(function (x) { return x.id === sid; }); if (!s) return false;
     var prev = Object.assign({}, s); Object.assign(s, patch);
     savingStart();
-    var r = await sb.from('review_sites').update(patch).eq('id', sid).select('id,status,deal_id,updated_at,updated_by');
+    var r = await sb.from('review_sites').update(patch).eq('id', sid).select('id,status,deal_id,grade,grade_note,graded_by,graded_at,updated_at,updated_by');
     savingEnd();
     if (r.error || !r.data || !r.data.length) { Object.assign(s, prev); toast('Could not save: ' + (r.error ? r.error.message : 'no access'), true); render(); return false; }
     Object.assign(s, r.data[0]); delete S.rvHist[sid];
@@ -1257,12 +1190,12 @@
   root.addEventListener('click', function (e) {
     var b = e.target.closest('[data-rv]'); if (!b || !root.contains(b) || b.tagName === 'INPUT') return;
     var a = b.getAttribute('data-rv'), id = b.getAttribute('data-id'), v = b.getAttribute('data-v');
-    if (a === 'grade') { var cur = rvMine(id); rvSaveGrade(id, { grade: cur && cur.grade === v ? null : v }); }
-    else if (a === 'clearGrade') rvClearGrade(id);
+    if (a === 'grade') { var gs = S.review_sites.find(function (x) { return x.id === id; }); if (gs) rvSaveGrade(id, { grade: gs.grade === v ? null : v }); }
+    else if (a === 'clearGrade') rvSaveGrade(id, { grade: null });
     else if (a === 'status') rvUpdateSite(id, { status: v });
     else if (a === 'page') { S.rvf.page = +v; rvUpdateBody(); var t = document.querySelector('.rvtool'); if (t) t.scrollIntoView({ block: 'start' }); }
     else if (a === 'view') { S.rvf.view = v; S.rvf.page = 1; render(); }
-    else if (a === 'clear') { S.rvf = { q: '', city: '', mine: '', status: '', flag: '', view: '', page: 1 }; render(); }
+    else if (a === 'clear') { S.rvf = { q: '', city: '', grade: '', status: '', flag: '', view: '', page: 1 }; render(); }
     else if (a === 'makeDeal') rvMakeDeal(id);
     else if (a === 'unlinkDeal') { if (confirm('Unlink this site from its deal? The deal stays in Active Deals.')) rvUpdateSite(id, { deal_id: null }); }
     else if (a === 'cPost') rvPost(b.getAttribute('data-parent'));
@@ -1273,19 +1206,11 @@
     else if (a === 'cSave') { var el = root.querySelector('[data-rvcedit="' + id + '"]'); if (el && el.value.trim()) rvCommentPatch(id, { body: el.value.trim() }); }
     else if (a === 'cDel') { if (confirm('Delete this comment? This is recorded in the change history.')) rvCommentPatch(id, { deleted_at: new Date().toISOString() }); }
   });
-  root.addEventListener('change', async function (e) {
+  root.addEventListener('change', function (e) {
     var el = e.target;
     if (el.hasAttribute('data-rvf') && el.tagName === 'SELECT') { S.rvf[el.getAttribute('data-rvf')] = el.value; S.rvf.page = 1; rvUpdateBody(); }
     else if (el.hasAttribute('data-rvstatus')) rvUpdateSite(el.getAttribute('data-rvstatus'), { status: el.value });
     else if (el.hasAttribute('data-rvlink') && el.value) rvUpdateSite(el.getAttribute('data-rvlink'), { deal_id: el.value });
-    else if (el.getAttribute('data-rv') === 'reveal') {
-      var on = el.checked;
-      savingStart();
-      var r = await sb.from('review_prefs').upsert({ member: S.me.display_name, reveal_all: on }, { onConflict: 'member' }).select();
-      savingEnd();
-      if (r.error) { toast('Could not save: ' + r.error.message, true); el.checked = !on; return; }
-      S.rvPrefs = r.data[0]; await rvRefreshGrades(); S.rvHist = {}; render();
-    }
   });
   root.addEventListener('input', function (e) {
     var el = e.target;
@@ -1294,8 +1219,8 @@
   root.addEventListener('focusout', function (e) {
     var el = e.target;
     if (el.hasAttribute && el.hasAttribute('data-rvnote')) {
-      var sid = el.getAttribute('data-rvnote'), cur = rvMine(sid), v = el.value.trim() || null;
-      if ((cur ? cur.note || null : null) !== v) rvSaveGrade(sid, { note: v });
+      var sid = el.getAttribute('data-rvnote'), cur = S.review_sites.find(function (x) { return x.id === sid; }), v = el.value.trim() || null;
+      if (cur && (cur.grade_note || null) !== v) rvSaveGrade(sid, { grade_note: v });
     }
   });
   root.addEventListener('keydown', function (e) {

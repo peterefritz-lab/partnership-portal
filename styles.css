@@ -256,3 +256,31 @@ table.t tr.flagged td{background:#fffaf0}
   .rvdetail .o1{order:1}.rvdetail .o2{order:2}.rvdetail .o3{order:3}.rvdetail .o4{order:4}.rvdetail .o5{order:5}.rvdetail .o6{order:7}.rvdetail .o7{order:6}
 }
 .rvfd summary{cursor:pointer;list-style:none}.rvfd summary::-webkit-details-marker{display:none}.rvfd summary h2:after{content:' \25BE';color:var(--tx3);font-size:12px}.rvfd:not([open]) summary{margin-bottom:0}
+/* ---- color and contrast pass (Nov 30, 2026): tinted control panels, white content cards, clear section headers ---- */
+:root{--bg:#f1f3f8;--line:#e1e5ee;--panel:#eef1fb;--panel-line:#dfe4f3;--head:#f8f9fc}
+.side{background:var(--panel);border-right:1px solid var(--panel-line)}
+.nav a{color:#3f4758}
+.nav a:hover{background:#e3e8f8}
+.nav a.on{background:#fff;color:var(--acc);box-shadow:0 1px 2px rgba(30,41,90,.08);font-weight:600}
+.nav a .n{background:#fff;color:#4b5563}
+.nav a.on .n{background:var(--accbg);color:var(--acc)}
+.nav small{color:#6b7391}
+.me{border-top-color:var(--panel-line)}
+.top{border-bottom:1px solid var(--line);box-shadow:0 1px 3px rgba(17,24,39,.04)}
+.top .search{background:var(--panel);border-color:var(--panel-line)}
+.card{border-color:var(--line);box-shadow:0 1px 2px rgba(17,24,39,.05)}
+.card>.ch:first-child,.card>summary.ch{margin:-16px -18px 12px;padding:10px 18px;background:var(--head);border-bottom:1px solid var(--line);border-radius:12px 12px 0 0}
+.card>.ch:first-child h2,.card>summary.ch h2{border-left:3px solid var(--acc);padding-left:8px;line-height:1.2}
+details.card:not([open])>summary.ch{margin-bottom:-16px;border-bottom:0;border-radius:12px}
+.toolbar{background:var(--panel);border-bottom:1px solid var(--panel-line)}
+.toolbar select.box,.toolbar .search{background-color:#fff;border-color:#d6dcec}
+.seg{border-color:#d6dcec}
+.hd .r .seg,.ch .seg{background:#fff}
+.rvpager{background:#fafbfe}
+table.t th{background:var(--head)}
+.tabbar{background:var(--panel);border-top:1px solid var(--panel-line)}
+.tabbar a.on{color:var(--acc)}
+@media (max-width:760px){
+  .top{background:#fff}
+}
+.rvtool select{min-width:0;max-width:100%}
