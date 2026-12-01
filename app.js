@@ -808,8 +808,8 @@
       var top = box.querySelector('.tbl-top'), wrap = box.querySelector('.tbl-wrap'), inner = box.querySelector('.tbl-top-inner');
       if (!top || !wrap || !inner) return;
       var size = function () {
-        var y = wrap.getBoundingClientRect().top, pad = window.innerWidth < 760 ? 72 : 12;
-        wrap.style.maxHeight = Math.max(360, Math.floor(window.innerHeight - y - pad)) + 'px';
+        var y = wrap.getBoundingClientRect().top, phone = window.innerWidth < 760, pad = phone ? 72 : 8;
+        wrap.style.maxHeight = Math.max(phone ? 180 : 360, Math.floor(window.innerHeight - y - pad)) + 'px';
         var num = wrap.querySelector('th.col-num');
         var left = num ? num.offsetWidth : 0;
         wrap.querySelectorAll('.col-site').forEach(function (el) { el.style.left = left + 'px'; });
@@ -1723,9 +1723,9 @@
     if (m.r) nc += S.rvComments.filter(function (c) { return c.review_site_id === m.r.id && !c.deleted_at; }).length;
     return '<tr data-stkey="' + esc(m.key) + '"><td class="n muted col-num">' + esc(m.rank) + '</td>' +
       '<td class="col-site" style="min-width:160px"><a class="site-link" href="' + esc(m.href) + '">' + esc(m.title) + '</a>' +
-        '<div class="muted small">' + esc(m.city) + (m.extra ? ' · screening only' : '') + (m.p && !m.p.preview_only && m.r ? ' · on Site Screening' : '') + '</div>' +
-        (m.r ? '<div class="rvchips">' + rvChips(m.r) + '</div>' : '') +
-        (m.r ? '<div class="r" style="margin-top:4px;flex-wrap:wrap">' + mapsLinks(m.r.lat, m.r.lon, 'btn sm', true) + '</div>' : '') + '</td>' +
+        '<div class="muted small st-sub">' + esc(m.city) + (m.extra ? ' · screening only' : '') + (m.p && !m.p.preview_only && m.r ? ' · on Site Screening' : '') +
+        (m.r ? ' ' + mapsLinks(m.r.lat, m.r.lon, 'st-ml', true) : '') + '</div>' +
+        (m.r ? '<div class="rvchips">' + rvChips(m.r) + '</div>' : '') + '</td>' +
       '<td class="n">' + (m.acres != null && m.acres !== '' ? esc(Number(m.acres).toFixed(2)) : '') + '</td>' +
       '<td class="n">' + esc(m.units == null ? '' : m.units) + '</td>' +
       '<td>' + stGradeSeg(m) + '</td><td>' + stStatusSel(m) + '</td><td>' + stPriSel(m) + '</td>' +
@@ -1754,28 +1754,42 @@
     return { total: all.length, graded: graded, by: by, unmatched: stUnmatchedPortal().length };
   }
 
-  function vSites(routeObj) {
-    if (!S.rvOn) return '<div class="card"><h2>Not found</h2><p class="muted">This page is not available.</p><a class="btn" href="#/">Back to the dashboard</a></div>';
-    if (!S.rvLoaded) { rvLoad(); return '<div class="card muted">Loading sites...</div>'; }
-    if (routeObj && routeObj.key) return stDetail(routeObj);
-    var st = stStats(), f = S.stf;
+  function stFilterCount() {
+    var f = S.stf, n = 0;
+    ['city', 'grade', 'status', 'priority', 'flag'].forEach(function (k) { if (f[k]) n++; });
+    return n;
+  }
+  function stFilterSelects() {
     var cities = {}; S.review_sites.forEach(function (s) { if (s.in_default_view || s.source === 'map') cities[s.jurisdiction] = (cities[s.jurisdiction] || 0) + 1; });
     var cityOpts = [['_target', 'Target markets (San Marcos, Vista, Carlsbad, Escondido)']].concat(Object.keys(cities).sort().map(function (c) {
       return [c, (c === 'Unincorporated San Diego County' ? 'Unincorporated County' : c) + ' (' + cities[c] + ')'];
     }));
-    var h = '<div class="stpage"><div class="hd sthd"><div><h1>Sites <span class="stpill" title="Only you can see Sites. Brad still has Site Screening and the shared map for the existing list. Nothing is emailed.">Preview, only you</span></h1>' +
-      '<div class="sub">' + st.total.toLocaleString() + ' sites · A ' + st.by.A + ' · B ' + st.by.B + ' · C ' + st.by.C + ' · D ' + (st.by.D || 0) + ' · Pass ' + st.by.Pass + '</div></div>' +
-      '<div class="r"><div class="seg rvview">' + [['', 'All'], ['ungraded', 'Not graded (' + (st.total - st.graded) + ')'], ['ab', 'A or B (' + (st.by.A + st.by.B) + ')'], ['pursue', 'Pursue and up'], ['screening', 'On Site Screening']].map(function (v) {
-        return '<button data-st="view" data-v="' + v[0] + '" class="' + (f.view === v[0] ? 'on' : '') + '">' + v[1] + '</button>';
-      }).join('') + '</div></div></div>' +
-      '<div class="card stcard" style="padding:0;overflow:hidden"><div class="toolbar rvtool">' +
-      '<input class="search" data-stf="q" placeholder="Search APN, address, site ID, notes" value="' + esc(f.q) + '" inputmode="search">' +
-      stSel('city', 'All cities', cityOpts) +
+    return stSel('city', 'All cities', cityOpts) +
       stSel('grade', 'Any grade', [['_none', 'Not graded']].concat(ST_GRADES.map(function (g) { return [g, 'Grade ' + g]; }))) +
       stSel('status', 'All statuses', ST_STATUS.map(function (x) { return [x, x]; })) +
       stSel('priority', 'Any priority', [['_none', 'No priority']].concat(PRIORITY.map(function (x) { return [x, x]; }))) +
       stSel('flag', 'All flags', [['zoning', 'Zoning review'], ['slope', 'Steep slope'], ['qc', 'QC note'], ['owner', 'Owner type'], ['_none', 'No flags']]) +
-      '<button class="btn sm link" data-st="clear">Clear filters</button></div>' +
+      '<button type="button" class="btn sm link" data-st="clear">Clear filters</button>';
+  }
+  function vSites(routeObj) {
+    if (!S.rvOn) return '<div class="card"><h2>Not found</h2><p class="muted">This page is not available.</p><a class="btn" href="#/">Back to the dashboard</a></div>';
+    if (!S.rvLoaded) { rvLoad(); return '<div class="card muted">Loading sites...</div>'; }
+    if (routeObj && routeObj.key) return stDetail(routeObj);
+    var st = stStats(), f = S.stf, nFilt = stFilterCount();
+    var h = '<div class="stpage' + (S.stFiltersOpen ? ' st-filters-open' : '') + '"><div class="hd sthd"><div><h1>Sites <span class="stpill" title="Only you can see Sites. Brad still has Site Screening and the shared map for the existing list. Nothing is emailed.">Preview, only you</span></h1>' +
+      '<div class="sub">' + st.total.toLocaleString() + ' sites · A ' + st.by.A + ' · B ' + st.by.B + ' · C ' + st.by.C + ' · D ' + (st.by.D || 0) + ' · Pass ' + st.by.Pass + '</div></div></div>' +
+      '<div class="card stcard" style="padding:0;overflow:hidden"><div class="toolbar rvtool sttool">' +
+      '<input class="search" data-stf="q" placeholder="Search APN, address, site ID, notes" value="' + esc(f.q) + '" inputmode="search">' +
+      '<div class="seg rvview stviews">' + [['', 'All'], ['ungraded', 'Not graded (' + (st.total - st.graded) + ')'], ['ab', 'A or B (' + (st.by.A + st.by.B) + ')'], ['pursue', 'Pursue and up'], ['screening', 'On Site Screening']].map(function (v) {
+        return '<button type="button" data-st="view" data-v="' + v[0] + '" class="' + (f.view === v[0] ? 'on' : '') + '">' + v[1] + '</button>';
+      }).join('') + '</div>' +
+      '<button type="button" class="btn sm st-filters-btn" data-st="filters" aria-expanded="' + (S.stFiltersOpen ? 'true' : 'false') + '" aria-controls="st-filters">Filters' +
+        (nFilt ? '<span class="st-fcnt">' + nFilt + '</span>' : '') + '</button></div>' +
+      '<div class="st-scrim" data-st="filtersClose"></div>' +
+      '<div class="st-filters-panel" id="st-filters" role="dialog" aria-label="Site filters">' +
+        '<div class="st-sheet-hd"><b>Filters</b><button type="button" class="btn sm" data-st="filtersClose">Done</button></div>' +
+        stFilterSelects() +
+      '</div>' +
       '<div id="st-body" class="st-body">' + stBody() + '</div></div></div>';
     return h;
   }
@@ -1884,7 +1898,19 @@
     var b = e.target.closest && e.target.closest('[data-st]'); if (!b) return;
     var a = b.getAttribute('data-st');
     if (a === 'view') { S.stf.view = b.getAttribute('data-v') || ''; S.stf.page = 1; if (document.getElementById('st-body')) stUpdateBody(); else render(); }
-    else if (a === 'clear') { S.stf = { q: '', city: '', grade: '', status: '', priority: '', flag: '', view: '', page: 1 }; render(); }
+    else if (a === 'filters') {
+      S.stFiltersOpen = true;
+      var pg = document.querySelector('.stpage');
+      if (pg) { pg.classList.add('st-filters-open'); var btn = pg.querySelector('.st-filters-btn'); if (btn) btn.setAttribute('aria-expanded', 'true'); }
+      else render();
+    }
+    else if (a === 'filtersClose') {
+      S.stFiltersOpen = false;
+      var pg = document.querySelector('.stpage');
+      if (pg) { pg.classList.remove('st-filters-open'); var btn = pg.querySelector('.st-filters-btn'); if (btn) btn.setAttribute('aria-expanded', 'false'); }
+      else render();
+    }
+    else if (a === 'clear') { S.stf = { q: '', city: '', grade: '', status: '', priority: '', flag: '', view: S.stf.view || '', page: 1 }; S.stFiltersOpen = false; render(); }
     else if (a === 'grade') {
       var cur = stLookup(b); var now = stGet(cur.p, cur.r, 'grade'); var v = b.getAttribute('data-v');
       stApply(b, { grade: now === v ? null : v });
@@ -1914,6 +1940,11 @@
       var k = el.getAttribute('data-stf'); S.stf[k] = el.value; S.stf.page = 1;
       if (k === 'q') { /* live filter */ }
       stUpdateBody();
+      var btn = document.querySelector('.st-filters-btn');
+      if (btn) {
+        var n = stFilterCount();
+        btn.innerHTML = 'Filters' + (n ? '<span class="st-fcnt">' + n + '</span>' : '');
+      }
       return;
     }
     if (el && (el.getAttribute('data-st') === 'status' || el.getAttribute('data-st') === 'priority' || el.getAttribute('data-st') === 'owner')) {
@@ -1921,6 +1952,12 @@
       patch[f === 'owner' ? 'owner' : f] = el.value || null;
       stApply(el, patch);
     }
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Escape' || !S.stFiltersOpen) return;
+    S.stFiltersOpen = false;
+    var pg = document.querySelector('.stpage');
+    if (pg) { pg.classList.remove('st-filters-open'); var btn = pg.querySelector('.st-filters-btn'); if (btn) btn.setAttribute('aria-expanded', 'false'); }
   });
   document.addEventListener('focusout', function (e) {
     var el = e.target; if (!el || !el.getAttribute || !el.getAttribute('data-stfield')) return;
