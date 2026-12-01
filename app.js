@@ -1724,13 +1724,13 @@
     return '<tr data-stkey="' + esc(m.key) + '"><td class="n muted col-num">' + esc(m.rank) + '</td>' +
       '<td class="col-site" style="min-width:160px"><a class="site-link" href="' + esc(m.href) + '">' + esc(m.title) + '</a>' +
         '<div class="muted small">' + esc(m.city) + (m.extra ? ' · screening only' : '') + (m.p && !m.p.preview_only && m.r ? ' · on Site Screening' : '') + '</div>' +
-        (m.r ? '<div class="rvchips">' + rvChips(m.r) + '</div>' : '') + '</td>' +
+        (m.r ? '<div class="rvchips">' + rvChips(m.r) + '</div>' : '') +
+        (m.r ? '<div class="r" style="margin-top:4px;flex-wrap:wrap">' + mapsLinks(m.r.lat, m.r.lon, 'btn sm', true) + '</div>' : '') + '</td>' +
       '<td class="n">' + (m.acres != null && m.acres !== '' ? esc(Number(m.acres).toFixed(2)) : '') + '</td>' +
       '<td class="n">' + esc(m.units == null ? '' : m.units) + '</td>' +
       '<td>' + stGradeSeg(m) + '</td><td>' + stStatusSel(m) + '</td><td>' + stPriSel(m) + '</td>' +
       '<td class="st-notes" title="' + esc(m.notes || '') + '">' + esc((m.notes || '').slice(0, 120)) + ((m.notes || '').length > 120 ? '...' : '') + '</td>' +
-      '<td><div class="r" style="flex-wrap:wrap"><a class="btn sm" href="' + esc(m.href) + '">Open' + (nc ? ' · ' + nc : '') + '</a>' +
-        (m.r ? mapsLinks(m.r.lat, m.r.lon, 'btn sm', true) : '') + '</div></td></tr>';
+      '<td><a class="btn sm" href="' + esc(m.href) + '">Open' + (nc ? ' · ' + nc : '') + '</a></td></tr>';
   }
   function stBody() {
     var list = stFiltered(), pages = Math.max(1, Math.ceil(list.length / RV_PAGE));
