@@ -157,6 +157,30 @@
     if (!u) return '';
     return p.length ? u + '#apn=' + encodeURIComponent(p[0]) : u;
   }
+  function gmapsUrl(lat, lng) {
+    if (lat == null || lng == null || !isFinite(+lat) || !isFinite(+lng)) return '';
+    return 'https://www.google.com/maps/search/?api=1&query=' + (+lat).toFixed(6) + ',' + (+lng).toFixed(6);
+  }
+  function earthUrl(lat, lng) {
+    if (lat == null || lng == null || !isFinite(+lat) || !isFinite(+lng)) return '';
+    return 'https://earth.google.com/web/search/' + (+lat).toFixed(6) + ',' + (+lng).toFixed(6);
+  }
+  function mapsLinks(lat, lng, cls, short) {
+    cls = cls || 'btn sm';
+    var gm = gmapsUrl(lat, lng), ge = earthUrl(lat, lng), h = '';
+    if (gm) h += '<a class="' + cls + '" href="' + esc(gm) + '" target="_blank" rel="noopener noreferrer">' + (short ? 'Maps' : 'Google Maps') + '</a>';
+    if (ge) h += '<a class="' + cls + '" href="' + esc(ge) + '" target="_blank" rel="noopener noreferrer">' + (short ? 'Earth' : 'Google Earth') + '</a>';
+    return h;
+  }
+  function reviewCoordsFor(s) {
+    if (!s) return null;
+    if (s.lat != null && s.lon != null) return s;
+    if (typeof stReviewForPortal === 'function') {
+      var r = stReviewForPortal(s);
+      if (r && r.lat != null && r.lon != null) return r;
+    }
+    return null;
+  }
   function slugify(s) { return String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'deal'; }
   function mentionHtml(body) {
     var h = esc(body);
@@ -471,7 +495,7 @@
       }).join('') + '</div>';
     if (flagged.length) {
       h += '<div class="card"><div class="ch"><h2>&#9873; Flagged sites</h2></div>' + flagged.map(function (s) {
-        return '<div style="display:flex;gap:10px;padding:7px 0;border-top:1px solid var(--line2)">' + av(s.flagged_by, 'sm') + '<div style="flex:1;min-width:0"><a href="#/screening/' + encodeURIComponent(s.code) + '"><b>' + esc(s.code) + '</b> ' + esc(s.jurisdiction || '') + '</a><div class="muted small">' + esc(s.flag_note || 'Look at this site') + ' · ' + esc(s.flagged_by || '') + ', ' + esc(ago(s.flagged_at)) + '</div></div></div>';
+        return '<div style="display:flex;gap:10px;padding:7px 0;border-top:1px solid var(--line2);align-items:flex-start;flex-wrap:wrap">' + av(s.flagged_by, 'sm') + '<div style="flex:1;min-width:0"><a href="#/screening/' + encodeURIComponent(s.code) + '"><b>' + esc(s.code) + '</b> ' + esc(s.jurisdiction || '') + '</a><div class="muted small">' + esc(s.flag_note || 'Look at this site') + ' · ' + esc(s.flagged_by || '') + ', ' + esc(ago(s.flagged_at)) + '</div></div>' + (function () { var c = reviewCoordsFor(s); return c ? '<div class="r">' + mapsLinks(c.lat, c.lon, 'btn sm', true) + '</div>' : ''; })() + '</div>';
       }).join('') + '</div>';
     }
     h += '</div></div>';
@@ -520,8 +544,10 @@
     var terms = S.deal_terms.filter(function (t) { return t.deal_id === d.id; }).sort(function (a, b) { return a.sort - b.sort || String(a.created_at).localeCompare(b.created_at); });
     var ms = S.milestones.filter(function (m) { return m.deal_id === d.id; }).sort(function (a, b) { return a.sort - b.sort || String(a.created_at).localeCompare(b.created_at); });
     var td = sortTodos(liveTodos().filter(function (t) { return t.deal_id === d.id && ownerMatch(t.owner) && (S.todoShowDone || !t.done); }));
+    var linkedSite = (S.rvSites || []).find(function (x) { return x.deal_id === d.id && x.lat != null && x.lon != null; });
     var h = '<div class="hd"><div style="flex:1;min-width:260px"><div class="muted small"><a href="#/deals">Deals</a> &rsaquo;</div>' + inl('deals', d.id, 'name', d.name, { req: 1, h1: 1 }) +
-      inl('deals', d.id, 'location', d.location, { ph: 'Location', cls: 'sub', multi: 1 }) + '</div>' +
+      inl('deals', d.id, 'location', d.location, { ph: 'Location', cls: 'sub', multi: 1 }) +
+      (linkedSite ? '<div class="r" style="margin-top:6px">' + mapsLinks(linkedSite.lat, linkedSite.lon, 'btn sm') + '</div>' : '') + '</div>' +
       '<div class="r" style="flex-direction:column;align-items:flex-end"><div class="muted small">STATUS</div>' + pill('deals', d.id, 'status', d.status, DEAL_STATUS, 'Status') + edtag(d) + '</div></div>';
     h += '<div class="grid g2"><div class="stack">';
     h += '<div class="card"><div class="ch"><h2>Summary</h2></div>' + inl('deals', d.id, 'summary', d.summary, { multi: 1, ph: 'Site, seller, buyer' }) + '<div style="margin-top:10px">' + folderRow('deals', d) + '</div></div>';
@@ -660,7 +686,8 @@
       parcels.map(function (p) { return '<span class="chip">' + esc(p.apn) + ' <button class="x" style="font-size:13px;padding:0 2px" data-act="del" data-t="site_parcels" data-id="' + esc(p.apn) + '" data-label="APN ' + esc(p.apn) + ' from this site">&times;</button></span>'; }).join('') +
       '<input class="txt" style="width:180px;padding:4px 8px" data-addapn="' + esc(s.id) + '" placeholder="+ APN, press Enter"></div>' +
       '<div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">' + (mapLink(s) ? '<a class="btn sm" target="_blank" rel="noopener noreferrer" href="' + esc(mapLink(s)) + '">Open on screening map &#8599;</a>' : '') +
-      (CFG.reviewMapUrl ? '<a class="btn sm" target="_blank" rel="noopener noreferrer" href="' + esc(mapLink(s, CFG.reviewMapUrl)) + '">Open on review map &#8599;</a>' : '') + '</div></div>';
+      (CFG.reviewMapUrl ? '<a class="btn sm" target="_blank" rel="noopener noreferrer" href="' + esc(mapLink(s, CFG.reviewMapUrl)) + '">Open on review map &#8599;</a>' : '') +
+      (function () { var c = reviewCoordsFor(s); return c ? mapsLinks(c.lat, c.lon, 'btn sm') : ''; })() + '</div></div>';
     h += '<div class="sec"><h3>Files</h3>' + folderRow('sites', s) + '<div style="margin-top:6px">' + filesBlock('site', s.id) + '</div></div>';
     h += '<div class="sec"><h3>Comments</h3>' + commentsBlock('site', s.id) + '</div>';
     h += '<div style="text-align:right"><button class="btn sm danger" data-act="archiveSite" data-id="' + esc(s.id) + '">Archive site</button></div>';
@@ -1020,7 +1047,7 @@
   }
   function rvApn(a) { a = String(a || ''); return a.length === 10 ? a.slice(0, 3) + '-' + a.slice(3, 6) + '-' + a.slice(6, 8) + '-' + a.slice(8) : a; }
   function rvMapUrl(s) { var u = CFG.syncMapUrl || ''; return u && s.apns && s.apns.length ? u + '#apn=' + encodeURIComponent(s.apns[0]) : u; }
-  function rvGmaps(s) { return s.lat != null ? 'https://www.google.com/maps/search/?api=1&query=' + (+s.lat).toFixed(6) + ',' + (+s.lon).toFixed(6) : ''; }
+  function rvGmaps(s) { return s ? gmapsUrl(s.lat, s.lon) : ''; }
   function rvFlagsOf(s) {
     var f = [];
     if (s.flag_zoning) f.push('zoning');
@@ -1097,7 +1124,7 @@
       '<div class="rvside">' + rvStatusSel(s) + (s.deal_id ? '<span class="chip acc">In deals</span>' : '') +
         '<div class="rvlinks"><a class="btn sm" href="' + href + '">Open' + (nc ? ' &middot; &#128172; ' + nc : '') + (s.grade_note ? ' &middot; &#9998;' : '') + '</a>' +
         (mu ? '<a class="btn sm" href="' + esc(mu) + '" target="_blank" rel="noopener noreferrer">Map</a>' : '') +
-        (gm ? '<a class="btn sm" href="' + esc(gm) + '" target="_blank" rel="noopener noreferrer">Google</a>' : '') + '</div></div>' +
+        mapsLinks(s.lat, s.lon, 'btn sm', true) + '</div></div>' +
       '</div>';
   }
   function rvBody() {
@@ -1207,7 +1234,7 @@
     h += '<div class="hd" style="margin-bottom:10px"><div style="min-width:0"><div class="muted small">Rank ' + esc(s.review_rank) + (s.qc_rank ? ' &middot; QC top-100 #' + esc(s.qc_rank) : '') + ' &middot; Site ' + esc(s.site_key) + '</div>' +
       '<h1>' + esc(rvTitle(s)) + '</h1><div class="sub">' + esc(rvCity(s)) + (s.community && s.community.toLowerCase() !== String(s.jurisdiction || '').toLowerCase() ? ' &middot; ' + esc(s.community.charAt(0) + s.community.slice(1).toLowerCase()) : '') + '</div>' +
       '<div class="rvchips" style="margin-top:6px">' + rvChips(s) + '</div></div>' +
-      '<div class="r">' + (mu ? '<a class="btn" href="' + esc(mu) + '" target="_blank" rel="noopener noreferrer">Open on map &#8599;</a>' : '') + (gm ? '<a class="btn" href="' + esc(gm) + '" target="_blank" rel="noopener noreferrer">Google Maps &#8599;</a>' : '') + '</div></div>';
+      '<div class="r">' + (mu ? '<a class="btn" href="' + esc(mu) + '" target="_blank" rel="noopener noreferrer">Open on map &#8599;</a>' : '') + mapsLinks(s.lat, s.lon, 'btn') + '</div></div>';
     h += '<div class="grid g2 rvdetail"><div class="stack">';
     // key facts
     h += '<div class="card o1"><div class="rvkf">' + [['Acres', Number(s.acres).toFixed(2)], ['Est. units', s.est_units == null ? '?' : s.est_units], ['Zone', s.zones || ''], ['Potential', s.potential || ''], ['Screen', s.tool_status || ''], ['Parcels', (s.apns || []).length]].map(function (x) {
@@ -1345,6 +1372,150 @@
   root.addEventListener('keydown', function (e) {
     var el = e.target;
     if (el.hasAttribute && el.hasAttribute('data-rvcompose') && e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); var k = el.getAttribute('data-rvcompose'); rvPost(k === 'new' ? null : k); }
+  });
+
+  // ---------------------------------------------------------------- click actions
+  var ACTS = {
+    ownerFilter: function (b) { S.ownerFilter = b.getAttribute('data-v'); render(); },
+    actFilter: function (b) { S.actFilter = b.getAttribute('data-v'); render(); },
+    openSite: function (b) { location.hash = S.rvOn ? stHrefForPortalCode(b.getAttribute('data-code')) : '#/screening/' + encodeURIComponent(b.getAttribute('data-code')); },
+    closeSite: function () { location.hash = S.rvOn ? '#/sites' : '#/screening'; },
+    showFlagged: function () { S.f = { q: '', status: '', priority: '', owner: '', cat: '', flagged: true }; },
+    openAddSite: function () { S.addSite = true; },
+    toggleAddSite: function () { S.addSite = !S.addSite; render(); },
+    mentionsRead: function () { localStorage.setItem('portal.mentionsSeen.' + S.me.display_name, String(Date.now())); render(); },
+    del: function (b) {
+      if (!confirm('Remove ' + b.getAttribute('data-label') + '? This is recorded in the activity log.')) return;
+      del(b.getAttribute('data-t'), b.getAttribute('data-id'));
+    },
+    flag: function (b) { var s = siteById(b.getAttribute('data-id')); if (s) save('sites', s.id, { flagged: !s.flagged }); },
+    addDeal: async function () {
+      var name = prompt('Name of the new deal (for example: Oak Street, Escondido)'); if (!name || !name.trim()) return;
+      var slug = slugify(name); if (S.deals.some(function (d) { return d.slug === slug; })) slug += '-' + Math.random().toString(36).slice(2, 6);
+      var r = await insert('deals', { name: name.trim(), slug: slug, status: 'Prospect', sort: S.deals.length + 1 });
+      if (r) location.hash = '#/deal/' + r.slug;
+    },
+    archiveDeal: function (b) {
+      if (confirm('Archive this deal? It disappears from lists but stays in the database and the log.'))
+        save('deals', b.getAttribute('data-id'), { archived_at: new Date().toISOString() }).then(function () { location.hash = '#/deals'; });
+    },
+    archiveSite: function (b) {
+      if (confirm('Archive this site? It disappears from the list but stays in the database and the log.'))
+        save('sites', b.getAttribute('data-id'), { archived_at: new Date().toISOString() }).then(function () { location.hash = S.rvOn ? '#/sites' : '#/screening'; });
+    },
+    addTerm: function (b) { var id = b.getAttribute('data-id'); insert('deal_terms', { deal_id: id, label: 'New term', value: null, sort: S.deal_terms.filter(function (t) { return t.deal_id === id; }).length }); },
+    addDate: function () { insert('key_dates', { date: todayISO(), title: 'New date', kind: 'Upcoming' }); },
+    cPost: function (b) { postComment(b.getAttribute('data-key')); },
+    cEdit: function (b) { S.editComment = b.getAttribute('data-id'); render(); },
+    cCancel: function () { S.editComment = null; render(); },
+    cSave: function (b) {
+      var id = b.getAttribute('data-id'), ta = root.querySelector('[data-cedit="' + id + '"]'), body = ta ? ta.value.trim() : '';
+      if (!body) return; S.editComment = null; if (ta) ta.blur(); save('comments', id, { body: body, mentions: parseMentions(body) });
+    },
+    cDel: function (b) { if (confirm('Delete your comment?')) save('comments', b.getAttribute('data-id'), { deleted_at: new Date().toISOString() }); },
+    fAdd: async function (b) {
+      var type = b.getAttribute('data-type'), id = b.getAttribute('data-id'), key = type + ':' + id;
+      var ti = root.querySelector('[data-fnew="title"][data-key="' + key + '"]'), ui = root.querySelector('[data-fnew="url"][data-key="' + key + '"]');
+      var url = ui.value.trim(), title = ti.value.trim();
+      if (!safeUrl(url)) { toast('Paste a link that starts with https://', true); return; }
+      if (!title) title = PROV_LABEL[provider(url)] + ' link';
+      var r = await insert('files', { entity_type: type, entity_id: id, title: title, url: url, provider: provider(url), sort: S.files.filter(function (f) { return f.entity_id === id; }).length });
+      if (r) toast('Link added');
+    },
+    createSite: async function () {
+      var g = function (k) { var el = root.querySelector('[data-ns="' + k + '"]'); return el ? el.value.trim() : ''; };
+      var code = g('code'); if (!code) { toast('Site ID is required', true); return; }
+      if (S.sites.some(function (s) { return String(s.code).toLowerCase() === code.toLowerCase(); })) { toast('That site ID already exists', true); return; }
+      var apns = g('apns').split(/[,;\s]+/).map(normApn).filter(function (a) { return a.length >= 7 && a.length <= 12; });
+      var clash = apns.filter(function (a) { return S.site_parcels.some(function (p) { return p.apn === a; }); });
+      if (clash.length) { toast('APN ' + clash[0] + ' already belongs to another site', true); return; }
+      var acres = g('acres') ? Number(g('acres')) : null, units = g('est_units') ? parseInt(g('est_units'), 10) : null;
+      var s = await insert('sites', { code: code, jurisdiction: g('jurisdiction') || null, county: g('county') || null, apn_text: g('apns') || null, acres: isFinite(acres) ? acres : null, est_units: isFinite(units) ? units : null, source: 'portal' }, true);
+      if (!s) return;
+      for (var i = 0; i < apns.length; i++) await insert('site_parcels', { apn: apns[i], site_id: s.id }, true);
+      S.addSite = false; location.hash = S.rvOn ? stHrefForPortalCode(s.code) : '#/screening/' + encodeURIComponent(s.code); render(); toast('Site added');
+    },
+    exportCsv: function () {
+      var cols = ['code', 'rank', 'category', 'jurisdiction', 'county', 'apn_text', 'acres', 'zone', 'est_units', 'status', 'priority', 'owner', 'grade', 'flagged', 'flag_note', 'contact', 'notes', 'price_signal', 'assessed', 'storage_url', 'updated_by', 'updated_at'];
+      var q = function (v) { v = v == null ? '' : String(v); return /[",\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+      var lines = [cols.join(',')].concat(filteredSites().map(function (s) { return cols.map(function (c) { return q(s[c]); }).join(','); }));
+      var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([lines.join('\r\n')], { type: 'text/csv' })); a.download = 'screening-sites-' + todayISO() + '.csv';
+      document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+    },
+    signIn: function () { signIn(); },
+    magic: async function () {
+      var email = (document.getElementById('li-email') || {}).value; if (!email) { S.loginErr = 'Enter your email first.'; render(); return; }
+      var r = await sb.auth.signInWithOtp({ email: email.trim(), options: { shouldCreateUser: false, emailRedirectTo: location.origin + location.pathname } });
+      S.loginErr = r.error ? r.error.message : null; S.loginMsg = r.error ? null : 'Check your email for a sign-in link.'; render();
+    },
+    forgot: async function () {
+      var email = (document.getElementById('li-email') || {}).value; if (!email) { S.loginErr = 'Enter your email first.'; render(); return; }
+      var r = await sb.auth.resetPasswordForEmail(email.trim(), { redirectTo: location.origin + location.pathname });
+      S.loginErr = r.error ? r.error.message : null; S.loginMsg = r.error ? null : 'If that email is a member, a reset link is on its way.'; render();
+    },
+    setPw: function () { setPw(); },
+    signOut: async function () { stopRealtime(); await sb.auth.signOut(); }
+  };
+  root.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-act]'); if (!b || !root.contains(b)) return;
+    var a = b.getAttribute('data-act'); if (!ACTS[a]) return;
+    if (b.tagName === 'BUTTON' || b.classList.contains('scrim')) e.preventDefault();
+    ACTS[a](b, e);
+  });
+  async function signIn() {
+    var email = (document.getElementById('li-email') || {}).value || '', pw = (document.getElementById('li-pw') || {}).value || '';
+    if (!email || !pw) { S.loginErr = 'Enter your email and password.'; render(); return; }
+    var r = await sb.auth.signInWithPassword({ email: email.trim(), password: pw });
+    if (r.error) { S.loginErr = r.error.message === 'Invalid login credentials' ? 'That email and password do not match.' : r.error.message; S.loginMsg = null; render(); }
+  }
+  async function setPw() {
+    var a = (document.getElementById('np1') || {}).value || '', b = (document.getElementById('np2') || {}).value || '';
+    if (a.length < 10) { S.loginErr = 'Use at least 10 characters.'; render(); return; }
+    if (a !== b) { S.loginErr = 'The two passwords do not match.'; render(); return; }
+    var r = await sb.auth.updateUser({ password: a });
+    if (r.error) { S.loginErr = r.error.message; render(); return; }
+    S.needPassword = false; S.loginErr = null; history.replaceState(null, '', location.pathname + '#/'); toast('Password saved'); boot();
+  }
+
+  // ---------------------------------------------------------------- boot
+  async function boot() {
+    if (!S.session || S.loading) { render(); return; }
+    if (S.needPassword) { render(); return; }
+    try {
+      S.loading = true; render();
+      await loadAll();
+      var email = String(S.session.user.email || '').toLowerCase();
+      S.me = S.members.find(function (m) { return m.email === email; }) || null;
+      S.notMember = !S.me;
+      if (S.me) { await rvCheckFeature(); startRealtime(); }
+    } catch (err) {
+      S.loading = false; S.loaded = false;
+      toast('Could not load data: ' + (err.message || err), true);
+    }
+    render();
+  }
+  window.addEventListener('hashchange', function () { render(); trackPresence(); });
+  window.addEventListener('resize', function () { bindWideTables(); });
+  window.addEventListener('resize', function () { clearTimeout(window.__rz); window.__rz = setTimeout(function () { if (route().v === 'screening') updateSitesBody(); }, 150); });
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'visible' && S.me && Date.now() - S.lastLoad > 60000) loadAll().then(function () { if (S.rvOn && S.rvLoaded) return rvLoad(true); }).then(render).catch(function () { });
+  });
+  setInterval(function () { if (S.me && !isEditing() && !document.hidden) render(); }, 60000); // refresh the "2h ago" labels
+
+  if (!sb) { render(); return; }
+  if (hashErr) S.loginErr = decodeURIComponent(hashErr.replace(/\+/g, ' '));
+  sb.auth.onAuthStateChange(function (event, session) {
+    var had = !!S.session;
+    S.session = session;
+    if (event === 'PASSWORD_RECOVERY') S.needPassword = true;
+    if (!session) { stopRealtime(); S.me = null; S.loaded = false; S.notMember = false; render(); return; }
+    if (!had || (event === 'SIGNED_IN' && !S.loaded)) setTimeout(boot, 0);
+  });
+  sb.auth.getSession().then(function (r) {
+    S.session = r.data.session;
+    if (S.session && (hashType === 'invite' || hashType === 'recovery')) S.needPassword = true;
+    if (S.session && /access_token=/.test(location.hash)) history.replaceState(null, '', location.pathname + '#/');
+    boot();
   });
 
   // ---------------------------------------------------------------- Sites (merged Site Screening + Site Review)
@@ -1558,7 +1729,8 @@
       '<td class="n">' + esc(m.units == null ? '' : m.units) + '</td>' +
       '<td>' + stGradeSeg(m) + '</td><td>' + stStatusSel(m) + '</td><td>' + stPriSel(m) + '</td>' +
       '<td class="st-notes" title="' + esc(m.notes || '') + '">' + esc((m.notes || '').slice(0, 120)) + ((m.notes || '').length > 120 ? '...' : '') + '</td>' +
-      '<td><a class="btn sm" href="' + esc(m.href) + '">Open' + (nc ? ' · ' + nc : '') + '</a></td></tr>';
+      '<td><div class="r" style="flex-wrap:wrap"><a class="btn sm" href="' + esc(m.href) + '">Open' + (nc ? ' · ' + nc : '') + '</a>' +
+        (m.r ? mapsLinks(m.r.lat, m.r.lon, 'btn sm', true) : '') + '</div></td></tr>';
   }
   function stBody() {
     var list = stFiltered(), pages = Math.max(1, Math.ceil(list.length / RV_PAGE));
@@ -1616,12 +1788,12 @@
     var facts = r ? (S.rvFacts[r.id] || {}) : {};
     var assessor = stAssessor(r);
     var mu = r ? rvMapUrl(r) : (p && mapLink(p));
-    var gm = r ? rvGmaps(r) : '';
+    var c = r || reviewCoordsFor(p);
     var h = '<div class="hd"><div style="flex:1;min-width:220px"><div class="muted small"><a href="#/sites">Sites</a> &rsaquo;</div><h1>' + esc(m.title) + '</h1>' +
       '<div class="sub">' + esc(m.city) + (m.acres != null && m.acres !== '' ? ' · ' + Number(m.acres).toFixed(2) + ' ac' : '') + (m.units != null ? ' · ' + m.units + ' units' : '') +
       (r ? ' · ' + esc(r.site_key) : '') + (p && !r ? ' · ' + esc(p.code) : '') + '</div></div>' +
       '<div class="r">' + (mu ? '<a class="btn" href="' + esc(mu) + '" target="_blank" rel="noopener noreferrer">Open on map</a>' : '') +
-      (gm ? '<a class="btn" href="' + esc(gm) + '" target="_blank" rel="noopener noreferrer">Google Maps</a>' : '') + '</div></div>';
+      (c ? mapsLinks(c.lat, c.lon, 'btn') : '') + '</div></div>';
     h += '<div class="rvdetail grid g2"><div class="stack">';
     h += '<div class="card o1"><div class="ch"><h2>Summary</h2></div>' +
       (r && r.address ? '<div class="muted small" style="margin-bottom:8px">' + esc(r.address) + '</div>' : '') +
@@ -2103,149 +2275,5 @@
     var add = document.querySelector('[data-dd=add], [data-dd=addTmpl]');
     if (add && add.getAttribute('data-dd') === 'addTmpl') ddAddTmplItem(add.getAttribute('data-tid'));
     else if (add) ddAddDealItem(add.getAttribute('data-clid'));
-  });
-
-  // ---------------------------------------------------------------- click actions
-  var ACTS = {
-    ownerFilter: function (b) { S.ownerFilter = b.getAttribute('data-v'); render(); },
-    actFilter: function (b) { S.actFilter = b.getAttribute('data-v'); render(); },
-    openSite: function (b) { location.hash = S.rvOn ? stHrefForPortalCode(b.getAttribute('data-code')) : '#/screening/' + encodeURIComponent(b.getAttribute('data-code')); },
-    closeSite: function () { location.hash = S.rvOn ? '#/sites' : '#/screening'; },
-    showFlagged: function () { S.f = { q: '', status: '', priority: '', owner: '', cat: '', flagged: true }; },
-    openAddSite: function () { S.addSite = true; },
-    toggleAddSite: function () { S.addSite = !S.addSite; render(); },
-    mentionsRead: function () { localStorage.setItem('portal.mentionsSeen.' + S.me.display_name, String(Date.now())); render(); },
-    del: function (b) {
-      if (!confirm('Remove ' + b.getAttribute('data-label') + '? This is recorded in the activity log.')) return;
-      del(b.getAttribute('data-t'), b.getAttribute('data-id'));
-    },
-    flag: function (b) { var s = siteById(b.getAttribute('data-id')); if (s) save('sites', s.id, { flagged: !s.flagged }); },
-    addDeal: async function () {
-      var name = prompt('Name of the new deal (for example: Oak Street, Escondido)'); if (!name || !name.trim()) return;
-      var slug = slugify(name); if (S.deals.some(function (d) { return d.slug === slug; })) slug += '-' + Math.random().toString(36).slice(2, 6);
-      var r = await insert('deals', { name: name.trim(), slug: slug, status: 'Prospect', sort: S.deals.length + 1 });
-      if (r) location.hash = '#/deal/' + r.slug;
-    },
-    archiveDeal: function (b) {
-      if (confirm('Archive this deal? It disappears from lists but stays in the database and the log.'))
-        save('deals', b.getAttribute('data-id'), { archived_at: new Date().toISOString() }).then(function () { location.hash = '#/deals'; });
-    },
-    archiveSite: function (b) {
-      if (confirm('Archive this site? It disappears from the list but stays in the database and the log.'))
-        save('sites', b.getAttribute('data-id'), { archived_at: new Date().toISOString() }).then(function () { location.hash = S.rvOn ? '#/sites' : '#/screening'; });
-    },
-    addTerm: function (b) { var id = b.getAttribute('data-id'); insert('deal_terms', { deal_id: id, label: 'New term', value: null, sort: S.deal_terms.filter(function (t) { return t.deal_id === id; }).length }); },
-    addDate: function () { insert('key_dates', { date: todayISO(), title: 'New date', kind: 'Upcoming' }); },
-    cPost: function (b) { postComment(b.getAttribute('data-key')); },
-    cEdit: function (b) { S.editComment = b.getAttribute('data-id'); render(); },
-    cCancel: function () { S.editComment = null; render(); },
-    cSave: function (b) {
-      var id = b.getAttribute('data-id'), ta = root.querySelector('[data-cedit="' + id + '"]'), body = ta ? ta.value.trim() : '';
-      if (!body) return; S.editComment = null; if (ta) ta.blur(); save('comments', id, { body: body, mentions: parseMentions(body) });
-    },
-    cDel: function (b) { if (confirm('Delete your comment?')) save('comments', b.getAttribute('data-id'), { deleted_at: new Date().toISOString() }); },
-    fAdd: async function (b) {
-      var type = b.getAttribute('data-type'), id = b.getAttribute('data-id'), key = type + ':' + id;
-      var ti = root.querySelector('[data-fnew="title"][data-key="' + key + '"]'), ui = root.querySelector('[data-fnew="url"][data-key="' + key + '"]');
-      var url = ui.value.trim(), title = ti.value.trim();
-      if (!safeUrl(url)) { toast('Paste a link that starts with https://', true); return; }
-      if (!title) title = PROV_LABEL[provider(url)] + ' link';
-      var r = await insert('files', { entity_type: type, entity_id: id, title: title, url: url, provider: provider(url), sort: S.files.filter(function (f) { return f.entity_id === id; }).length });
-      if (r) toast('Link added');
-    },
-    createSite: async function () {
-      var g = function (k) { var el = root.querySelector('[data-ns="' + k + '"]'); return el ? el.value.trim() : ''; };
-      var code = g('code'); if (!code) { toast('Site ID is required', true); return; }
-      if (S.sites.some(function (s) { return String(s.code).toLowerCase() === code.toLowerCase(); })) { toast('That site ID already exists', true); return; }
-      var apns = g('apns').split(/[,;\s]+/).map(normApn).filter(function (a) { return a.length >= 7 && a.length <= 12; });
-      var clash = apns.filter(function (a) { return S.site_parcels.some(function (p) { return p.apn === a; }); });
-      if (clash.length) { toast('APN ' + clash[0] + ' already belongs to another site', true); return; }
-      var acres = g('acres') ? Number(g('acres')) : null, units = g('est_units') ? parseInt(g('est_units'), 10) : null;
-      var s = await insert('sites', { code: code, jurisdiction: g('jurisdiction') || null, county: g('county') || null, apn_text: g('apns') || null, acres: isFinite(acres) ? acres : null, est_units: isFinite(units) ? units : null, source: 'portal' }, true);
-      if (!s) return;
-      for (var i = 0; i < apns.length; i++) await insert('site_parcels', { apn: apns[i], site_id: s.id }, true);
-      S.addSite = false; location.hash = S.rvOn ? stHrefForPortalCode(s.code) : '#/screening/' + encodeURIComponent(s.code); render(); toast('Site added');
-    },
-    exportCsv: function () {
-      var cols = ['code', 'rank', 'category', 'jurisdiction', 'county', 'apn_text', 'acres', 'zone', 'est_units', 'status', 'priority', 'owner', 'grade', 'flagged', 'flag_note', 'contact', 'notes', 'price_signal', 'assessed', 'storage_url', 'updated_by', 'updated_at'];
-      var q = function (v) { v = v == null ? '' : String(v); return /[",\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
-      var lines = [cols.join(',')].concat(filteredSites().map(function (s) { return cols.map(function (c) { return q(s[c]); }).join(','); }));
-      var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([lines.join('\r\n')], { type: 'text/csv' })); a.download = 'screening-sites-' + todayISO() + '.csv';
-      document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 500);
-    },
-    signIn: function () { signIn(); },
-    magic: async function () {
-      var email = (document.getElementById('li-email') || {}).value; if (!email) { S.loginErr = 'Enter your email first.'; render(); return; }
-      var r = await sb.auth.signInWithOtp({ email: email.trim(), options: { shouldCreateUser: false, emailRedirectTo: location.origin + location.pathname } });
-      S.loginErr = r.error ? r.error.message : null; S.loginMsg = r.error ? null : 'Check your email for a sign-in link.'; render();
-    },
-    forgot: async function () {
-      var email = (document.getElementById('li-email') || {}).value; if (!email) { S.loginErr = 'Enter your email first.'; render(); return; }
-      var r = await sb.auth.resetPasswordForEmail(email.trim(), { redirectTo: location.origin + location.pathname });
-      S.loginErr = r.error ? r.error.message : null; S.loginMsg = r.error ? null : 'If that email is a member, a reset link is on its way.'; render();
-    },
-    setPw: function () { setPw(); },
-    signOut: async function () { stopRealtime(); await sb.auth.signOut(); }
-  };
-  root.addEventListener('click', function (e) {
-    var b = e.target.closest('[data-act]'); if (!b || !root.contains(b)) return;
-    var a = b.getAttribute('data-act'); if (!ACTS[a]) return;
-    if (b.tagName === 'BUTTON' || b.classList.contains('scrim')) e.preventDefault();
-    ACTS[a](b, e);
-  });
-  async function signIn() {
-    var email = (document.getElementById('li-email') || {}).value || '', pw = (document.getElementById('li-pw') || {}).value || '';
-    if (!email || !pw) { S.loginErr = 'Enter your email and password.'; render(); return; }
-    var r = await sb.auth.signInWithPassword({ email: email.trim(), password: pw });
-    if (r.error) { S.loginErr = r.error.message === 'Invalid login credentials' ? 'That email and password do not match.' : r.error.message; S.loginMsg = null; render(); }
-  }
-  async function setPw() {
-    var a = (document.getElementById('np1') || {}).value || '', b = (document.getElementById('np2') || {}).value || '';
-    if (a.length < 10) { S.loginErr = 'Use at least 10 characters.'; render(); return; }
-    if (a !== b) { S.loginErr = 'The two passwords do not match.'; render(); return; }
-    var r = await sb.auth.updateUser({ password: a });
-    if (r.error) { S.loginErr = r.error.message; render(); return; }
-    S.needPassword = false; S.loginErr = null; history.replaceState(null, '', location.pathname + '#/'); toast('Password saved'); boot();
-  }
-
-  // ---------------------------------------------------------------- boot
-  async function boot() {
-    if (!S.session || S.loading) { render(); return; }
-    if (S.needPassword) { render(); return; }
-    try {
-      S.loading = true; render();
-      await loadAll();
-      var email = String(S.session.user.email || '').toLowerCase();
-      S.me = S.members.find(function (m) { return m.email === email; }) || null;
-      S.notMember = !S.me;
-      if (S.me) { await rvCheckFeature(); startRealtime(); }
-    } catch (err) {
-      S.loading = false; S.loaded = false;
-      toast('Could not load data: ' + (err.message || err), true);
-    }
-    render();
-  }
-  window.addEventListener('hashchange', function () { render(); trackPresence(); });
-  window.addEventListener('resize', function () { bindWideTables(); });
-  window.addEventListener('resize', function () { clearTimeout(window.__rz); window.__rz = setTimeout(function () { if (route().v === 'screening') updateSitesBody(); }, 150); });
-  document.addEventListener('visibilitychange', function () {
-    if (document.visibilityState === 'visible' && S.me && Date.now() - S.lastLoad > 60000) loadAll().then(function () { if (S.rvOn && S.rvLoaded) return rvLoad(true); }).then(render).catch(function () { });
-  });
-  setInterval(function () { if (S.me && !isEditing() && !document.hidden) render(); }, 60000); // refresh the "2h ago" labels
-
-  if (!sb) { render(); return; }
-  if (hashErr) S.loginErr = decodeURIComponent(hashErr.replace(/\+/g, ' '));
-  sb.auth.onAuthStateChange(function (event, session) {
-    var had = !!S.session;
-    S.session = session;
-    if (event === 'PASSWORD_RECOVERY') S.needPassword = true;
-    if (!session) { stopRealtime(); S.me = null; S.loaded = false; S.notMember = false; render(); return; }
-    if (!had || (event === 'SIGNED_IN' && !S.loaded)) setTimeout(boot, 0);
-  });
-  sb.auth.getSession().then(function (r) {
-    S.session = r.data.session;
-    if (S.session && (hashType === 'invite' || hashType === 'recovery')) S.needPassword = true;
-    if (S.session && /access_token=/.test(location.hash)) history.replaceState(null, '', location.pathname + '#/');
-    boot();
   });
 })();
