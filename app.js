@@ -827,27 +827,35 @@
     var nav = function (href, label, on, n) { return '<a href="' + href + '" class="' + (on ? 'on' : '') + '">' + esc(label) + (n != null ? '<span class="n">' + n + '</span>' : '') + '</a>'; };
     var openT = liveTodos().filter(function (t) { return !t.done; }).length;
     var openP = liveTodos().filter(function (t) { return isPartnershipTodo(t) && !t.done; }).length;
+    var inAdmin = r.v === 'templates' || r.v === 'activity';
+    var adminOpen = inAdmin;
+    try { if (localStorage.getItem('portal.adminNav') === '1') adminOpen = true; } catch (e) {}
+    var admin = '<div class="nav-admin' + (adminOpen ? ' open' : '') + '">' +
+      '<button type="button" class="nav-admin-t" data-act="adminNav" aria-expanded="' + (adminOpen ? 'true' : 'false') + '"><span>Admin</span><span class="caret" aria-hidden="true"></span></button>' +
+      '<div class="nav-admin-list">' + nav('#/templates', 'Templates', r.v === 'templates') + nav('#/activity', 'Activity log', r.v === 'activity') + '</div></div>';
     var side = '<aside class="side">' + brandMark() + '<nav class="nav"><small>Workspace</small>' +
-      nav('#/', 'Dashboard', r.v === 'dash') + nav('#/partnership', 'Partnership', r.v === 'partnership', openP) + nav('#/todos', 'To-dos', r.v === 'todos', openT) + nav('#/templates', 'Templates', r.v === 'templates') + nav('#/lenders', 'Lenders', r.v === 'lenders') + nav('#/investors', 'Investors', r.v === 'investors') + nav('#/activity', 'Activity log', r.v === 'activity') +
+      nav('#/', 'Dashboard', r.v === 'dash') + nav('#/partnership', 'Partnership', r.v === 'partnership', openP) + nav('#/todos', 'To-dos', r.v === 'todos', openT) + nav('#/lenders', 'Lenders', r.v === 'lenders') + nav('#/investors', 'Investors', r.v === 'investors') +
       '<small>Deals</small>' + deals.map(function (d) { return nav('#/deal/' + encodeURIComponent(d.slug), d.name, r.v === 'deal' && r.slug === d.slug); }).join('') +
       '<button class="add" data-act="addDeal">+ Add deal</button>' +
       (S.rvOn
         ? ('<small>Sites</small>' + SITE_COUNTIES.map(function (c) {
             return nav(siteCountyHref(c), c.name, r.v === 'sites' && r.county === c.slug, (typeof stNavCount === 'function' ? stNavCount(c) : null));
           }).join(''))
-        : ('<small>Screening</small>' + nav('#/screening', 'Site screening', r.v === 'screening', activeSites().length))) + '</nav>' +
+        : ('<small>Screening</small>' + nav('#/screening', 'Site screening', r.v === 'screening', activeSites().length))) +
+      admin + '</nav>' +
       '<div class="me">' + av(S.me.display_name) + '<div><div class="t">' + esc(S.me.full_name || S.me.display_name) + '</div><div class="s"><button data-act="signOut">Sign out</button></div></div></div></aside>';
     var tab = function (href, ic, label, on) { return '<a href="' + href + '" class="' + (on ? 'on' : '') + '"><i>' + ic + '</i>' + label + '</a>'; };
-    var tabbar = '<nav class="tabbar">' + tab('#/', '&#8962;', 'Home', r.v === 'dash') + tab('#/todos', '&#9745;', 'To-dos', r.v === 'todos') + tab('#/templates', '&#128196;', 'Templates', r.v === 'templates') + tab('#/deals', '&#9776;', 'Deals', r.v === 'deals' || r.v === 'deal') + tab('#/partnership', '&#128188;', 'Partnership', r.v === 'partnership') + (S.rvOn ? tab(siteCountyHref(defaultSiteCounty()), '&#9873;', 'Sites', r.v === 'sites' || r.v === 'review' || r.v === 'screening') : tab('#/screening', '&#9873;', 'Screening', r.v === 'screening')) + tab('#/activity', '&#128172;', 'Activity', r.v === 'activity') + '<button type="button" class="moretab' + (r.v === 'lenders' || r.v === 'investors' || S.moreNav ? ' on' : '') + '" data-act="moreNav"><i>&#8943;</i>More</button></nav>';
+    var moreOn = r.v === 'lenders' || r.v === 'investors' || r.v === 'templates' || r.v === 'activity' || S.moreNav;
+    var tabbar = '<nav class="tabbar">' + tab('#/', '&#8962;', 'Home', r.v === 'dash') + tab('#/todos', '&#9745;', 'To-dos', r.v === 'todos') + tab('#/deals', '&#9776;', 'Deals', r.v === 'deals' || r.v === 'deal') + tab('#/partnership', '&#128188;', 'Partnership', r.v === 'partnership') + (S.rvOn ? tab(siteCountyHref(defaultSiteCounty()), '&#9873;', 'Sites', r.v === 'sites' || r.v === 'review' || r.v === 'screening') : tab('#/screening', '&#9873;', 'Screening', r.v === 'screening')) + '<button type="button" class="moretab' + (moreOn ? ' on' : '') + '" data-act="moreNav"><i>&#8943;</i>More</button></nav>';
     return '<div class="app">' + side + '<div class="main"><div class="top">' + brandMark('top-brand') + '<input class="search" data-gsearch placeholder="Search sites, APN, notes (Enter)" value=""><div class="pres" id="pres">' + statusHtml() + '</div></div>' +
       '<div class="page' + (r.v === 'screening' || r.v === 'review' || r.v === 'sites' || r.v === 'deal' || r.v === 'templates' || r.v === 'lenders' || r.v === 'investors' ? ' wide' : '') + '">' + body + '</div></div>' + tabbar +
-      (S.moreNav ? ('<div class="rel-more-scrim" data-act="moreNavClose"></div><div class="rel-more" role="dialog" aria-label="More"><div class="rel-more-hd"><b>More</b><button type="button" class="btn sm" data-act="moreNavClose">Close</button></div><a href="#/lenders" data-act="moreNavClose">Lenders</a><a href="#/investors" data-act="moreNavClose">Investors</a></div>') : '') +
+      (S.moreNav ? ('<div class="rel-more-scrim" data-act="moreNavClose"></div><div class="rel-more" role="dialog" aria-label="More"><div class="rel-more-hd"><b>More</b><button type="button" class="btn sm" data-act="moreNavClose">Close</button></div><a href="#/lenders" data-act="moreNavClose">Lenders</a><a href="#/investors" data-act="moreNavClose">Investors</a><div class="rel-more-admin">Admin</div><a href="#/templates" data-act="moreNavClose">Templates</a><a href="#/activity" data-act="moreNavClose">Activity log</a></div>') : '') +
       '</div>';
   }
 
   function isEditing() {
     var a = document.activeElement;
-    return !!(a && root.contains(a) && (a.tagName === 'TEXTAREA' || (a.tagName === 'INPUT' && !/checkbox|date/.test(a.type))) && !a.hasAttribute('data-filter') && !a.hasAttribute('data-gsearch') && !a.hasAttribute('data-ddf') && !a.hasAttribute('data-stf'));
+    return !!(a && root.contains(a) && (a.tagName === 'TEXTAREA' || (a.tagName === 'INPUT' && !/checkbox|date/.test(a.type))) && !a.hasAttribute('data-filter') && !a.hasAttribute('data-gsearch') && !a.hasAttribute('data-ddf') && !a.hasAttribute('data-ddqf') && !a.hasAttribute('data-ddcf') && !a.hasAttribute('data-stf'));
   }
   function render() {
     if (S.me && S.loaded && isEditing()) { pending = true; return; }
@@ -880,6 +888,10 @@
     root.querySelectorAll('textarea.inl').forEach(grow);
     var sc = document.getElementById('site-count'); if (sc) sc.textContent = filteredSites().length + ' shown';
     bindWideTables();
+    if (typeof ddPlaceColMenu === 'function') ddPlaceColMenu();
+    if (!document.getElementById('dd-checklist') && !document.getElementById('dd-filter-host')) {
+      var leftover = document.getElementById('dd-colmenu'); if (leftover) leftover.remove();
+    }
   }
   function grow(el) { el.style.height = 'auto'; el.style.height = (el.scrollHeight + 2) + 'px'; }
   function syncStickyOffsets() {
@@ -1488,6 +1500,12 @@
     },
     moreNav: function () { S.moreNav = !S.moreNav; render(); },
     moreNavClose: function () { S.moreNav = false; render(); },
+    adminNav: function () {
+      var on = false;
+      try { on = localStorage.getItem('portal.adminNav') === '1'; } catch (e) {}
+      try { localStorage.setItem('portal.adminNav', on ? '0' : '1'); } catch (e) {}
+      render();
+    },
     relAdd: async function (b) {
       var kind = b.getAttribute('data-kind') || 'lender';
       var nameEl = root.querySelector('[data-rel-new="name"][data-kind="' + kind + '"]');
@@ -2289,8 +2307,12 @@
     due_diligence: { status: DD_STATUS, cats: DD_CATS, doneStatus: ['Done', 'N/A'] },
     ab1751: { status: ['Confirmed', 'Likely OK', 'Open', 'Issue'], cats: AB_CATS, doneStatus: ['Confirmed'] }
   };
-  S.ddf = S.ddf || { q: '', category: '', status: '', owner: '', flaggedOnly: false, overdue: false, group: true, sort: 'sort', hideDone: false };
+  S.ddf = S.ddf || { q: '', category: '', status: '', owner: '', flaggedOnly: false, overdue: false, group: true, sort: 'sort', dir: 'asc', hideDone: false, cols: {} };
   if (S.ddf.group == null) S.ddf.group = true;
+  if (!S.ddf.cols) S.ddf.cols = {};
+  if (!S.ddf.dir) S.ddf.dir = 'asc';
+  S.ddColOpen = S.ddColOpen || null;
+  S.ddFiltersOpen = !!S.ddFiltersOpen;
   S.ddClosed = S.ddClosed || {};
   S.ddOpen = S.ddOpen || null;
   S.dealGrid = S.dealGrid || 'due_diligence';
@@ -2345,15 +2367,88 @@
     return box(table, it.id, 'category', it.category, cats);
   }
 
+  function ddNormFilter() {
+    var f = S.ddf || (S.ddf = {});
+    if (!f.cols) f.cols = {};
+    if (!f.dir) f.dir = 'asc';
+    if (f.category && !f.cols.category) { f.cols.category = [f.category]; f.category = ''; }
+    if (f.status && !f.cols.status) { f.cols.status = [f.status]; f.status = ''; }
+    if (f.owner && !f.cols.owner) { f.cols.owner = [f.owner]; f.owner = ''; }
+    if (f.flaggedOnly) { f.cols.flagged = ['Flagged']; f.flaggedOnly = false; }
+    return f;
+  }
+  function ddCols() {
+    return [
+      { key: 'category', label: 'Category', type: 'enum', thClass: 'dd-col-cat', get: function (it) { return it.category || ''; } },
+      { key: 'title', label: 'Item', type: 'text', thClass: 'dd-col-item', get: function (it) { return it.title || ''; } },
+      { key: 'owner', label: 'Owner', type: 'enum', get: function (it) { return it.owner || ''; } },
+      { key: 'due', label: 'Due date', type: 'text', get: function (it) { return it.due_date ? String(it.due_date).slice(0, 10) : ''; } },
+      { key: 'status', label: 'Status', type: 'enum', get: function (it) { return it.status || ''; } },
+      { key: 'risk', label: 'Risk', type: 'enum', get: function (it) { return it.risk || ''; } },
+      { key: 'flagged', label: 'Issue flag', type: 'enum', get: function (it) { return it.flagged ? 'Flagged' : 'Not flagged'; } },
+      { key: 'issue', label: 'Issue / finding', type: 'text', get: function (it) { return it.issue || ''; } },
+      { key: 'solution', label: 'Proposed solution', type: 'text', get: function (it) { return it.solution || ''; } },
+      { key: 'next_step', label: 'Next step', type: 'text', get: function (it) { return it.next_step || ''; } },
+      { key: 'notes', label: 'Comments', type: 'text', get: function (it) { return it.notes || ''; } },
+      { key: 'doc_url', label: 'Doc link', type: 'text', get: function (it) { return it.doc_url || ''; } },
+      { key: 'updated', label: 'Last updated', type: 'text', get: function (it) { return (it.updated_by || '') + ' ' + (it.updated_at || ''); } }
+    ];
+  }
+  function ddColByKey(k) { return ddCols().filter(function (c) { return c.key === k; })[0] || null; }
+  function ddColEnumOpts(col, items) {
+    if (col.key === 'status') return ddCfg().status.slice();
+    if (col.key === 'risk') return DD_RISK.slice();
+    if (col.key === 'flagged') return ['Flagged', 'Not flagged'];
+    if (col.key === 'category') {
+      var cats = ddCfg().cats.slice();
+      (items || []).forEach(function (i) { if (i.category && cats.indexOf(i.category) < 0) cats.push(i.category); });
+      return cats;
+    }
+    if (col.key === 'owner') {
+      var owners = ownerOpts().slice();
+      (items || []).forEach(function (i) { if (i.owner && owners.indexOf(i.owner) < 0) owners.push(i.owner); });
+      return owners;
+    }
+    return [];
+  }
+  function ddColFilterOn(key) {
+    var c = ddNormFilter().cols[key];
+    if (!c) return false;
+    if (c.text) return !!String(c.text).trim();
+    return !!(c.values && c.values.length);
+  }
+  function ddActiveFilterCount() {
+    var f = ddNormFilter(), n = 0;
+    if ((f.q || '').trim()) n++;
+    if (f.overdue) n++;
+    if (f.hideDone) n++;
+    ddCols().forEach(function (c) { if (ddColFilterOn(c.key)) n++; });
+    return n;
+  }
+  function ddClearFilters() {
+    var group = S.ddf.group, sort = S.ddf.sort, dir = S.ddf.dir;
+    S.ddf = { q: '', overdue: false, hideDone: false, group: group !== false, sort: sort || 'sort', dir: dir || 'asc', cols: {} };
+    S.ddColOpen = null;
+  }
+  function ddStatusRank(s) {
+    return ({ Issue: 0, Open: 1, 'Not started': 1, 'In progress': 2, 'Likely OK': 3, Confirmed: 4, Done: 4, 'N/A': 5 })[s] ;
+  }
+  function ddRiskRank(s) { return ({ High: 0, Med: 1, Low: 2 })[s]; }
   function ddFilterItems(items) {
-    var f = S.ddf, q = (f.q || '').trim().toLowerCase();
+    var f = ddNormFilter(), q = (f.q || '').trim().toLowerCase();
     return items.filter(function (it) {
-      if (f.category && it.category !== f.category) return false;
-      if (f.status && it.status !== f.status) return false;
-      if (f.owner && (it.owner || '') !== f.owner) return false;
-      if (f.flaggedOnly && !ddFlag(it)) return false;
       if (f.overdue && !ddOverdue(it)) return false;
       if (f.hideDone && ddDone(it)) return false;
+      var cols = ddCols(), ok = true;
+      cols.forEach(function (col) {
+        if (!ok) return;
+        var cf = f.cols[col.key];
+        if (!cf) return;
+        var val = col.get(it);
+        if (cf.values && cf.values.length && cf.values.indexOf(val) < 0) ok = false;
+        if (cf.text && String(val || '').toLowerCase().indexOf(String(cf.text).trim().toLowerCase()) < 0) ok = false;
+      });
+      if (!ok) return false;
       if (q) {
         var hay = [it.category, it.title, it.owner, it.notes, it.status, it.risk, it.issue, it.solution, it.next_step, it.doc_url].join(' ').toLowerCase();
         if (hay.indexOf(q) < 0) return false;
@@ -2362,46 +2457,154 @@
     });
   }
   function ddSortItems(items) {
-    var key = S.ddf.sort || 'sort';
-    var rank = { 'Not started': 1, 'Open': 1, 'In progress': 2, 'Likely OK': 2, 'Issue': 3, 'Done': 4, 'Confirmed': 4, 'N/A': 5 };
-    var rr = { High: 1, Med: 2, Low: 3 };
+    var f = ddNormFilter();
+    var key = f.sort || 'sort';
+    var dir = f.dir === 'desc' ? -1 : 1;
+    var grouped = f.group !== false && (key === 'sort' || key === 'category');
+    var col = ddColByKey(key);
     return items.slice().sort(function (a, b) {
-      var c = ddCatRank(a.category) - ddCatRank(b.category);
-      if (c && (S.ddf.group || key === 'sort')) return c;
-      if (key === 'due') {
-        var ad = a.due_date || '9999', bd = b.due_date || '9999';
-        if (ad !== bd) return String(ad).localeCompare(String(bd));
-      } else if (key === 'status') {
-        var as = rank[a.status] || 9, bs = rank[b.status] || 9; if (as !== bs) return as - bs;
-      } else if (key === 'risk') {
-        var ar = rr[a.risk] || 9, br = rr[b.risk] || 9; if (ar !== br) return ar - br;
-      } else if (key === 'owner') {
-        var ao = a.owner || 'zzz', bo = b.owner || 'zzz'; if (ao !== bo) return ao.localeCompare(bo);
+      if (grouped) {
+        var c = ddCatRank(a.category) - ddCatRank(b.category);
+        if (c) return c;
       }
+      var cmp = 0;
+      if (key === 'sort') cmp = (a.sort - b.sort) || String(a.title || '').localeCompare(b.title || '');
+      else if (key === 'status') {
+        var as = ddStatusRank(a.status), bs = ddStatusRank(b.status);
+        as = as == null ? 9 : as; bs = bs == null ? 9 : bs;
+        cmp = as - bs;
+      } else if (key === 'risk') {
+        var ar = ddRiskRank(a.risk), br = ddRiskRank(b.risk);
+        ar = ar == null ? 9 : ar; br = br == null ? 9 : br;
+        cmp = ar - br;
+      } else if (key === 'flagged') cmp = (a.flagged ? 0 : 1) - (b.flagged ? 0 : 1);
+      else if (key === 'due') {
+        var ad = a.due_date ? String(a.due_date).slice(0, 10) : '', bd = b.due_date ? String(b.due_date).slice(0, 10) : '';
+        if (!ad && !bd) cmp = 0;
+        else if (!ad) cmp = 1;
+        else if (!bd) cmp = -1;
+        else cmp = ad.localeCompare(bd);
+      } else if (key === 'updated') {
+        var at = a.updated_at || '', bt = b.updated_at || '';
+        if (!at && !bt) cmp = 0;
+        else if (!at) cmp = 1;
+        else if (!bt) cmp = -1;
+        else cmp = String(at).localeCompare(String(bt));
+      } else if (col) {
+        cmp = String(col.get(a) || '').localeCompare(String(col.get(b) || ''), undefined, { sensitivity: 'base' });
+      }
+      if (cmp) return cmp * (key === 'sort' ? 1 : dir);
       return (a.sort - b.sort) || String(a.title || '').localeCompare(b.title || '');
     });
   }
+  function ddColMenu(col, items) {
+    var f = ddNormFilter(), cf = f.cols[col.key] || {};
+    var h = '<div class="dd-colmenu" id="dd-colmenu" data-k="' + esc(col.key) + '" role="dialog" aria-label="Filter ' + esc(col.label) + '">';
+    if (col.type === 'enum') {
+      var sel = cf.values || [];
+      h += '<button type="button" class="btn sm link" data-dd="colClear" data-k="' + esc(col.key) + '">Any</button>';
+      h += ddColEnumOpts(col, items).map(function (v) {
+        var on = sel.indexOf(v) >= 0;
+        return '<label class="dd-colopt"><input type="checkbox" data-ddcf="' + esc(col.key) + '" value="' + esc(v) + '"' + (on ? ' checked' : '') + '> ' + esc(v || '(blank)') + '</label>';
+      }).join('');
+    } else {
+      h += '<input class="txt" data-ddqf="' + esc(col.key) + '" placeholder="Contains..." value="' + esc(cf.text || '') + '">';
+    }
+    h += '</div>';
+    return h;
+  }
+  function ddPlaceColMenu() {
+    var menu = document.getElementById('dd-colmenu');
+    var btn = document.querySelector('.dd-colf.open');
+    if (!menu || !btn) return;
+    var r = btn.getBoundingClientRect(), w = Math.min(240, window.innerWidth - 16);
+    var left = Math.min(Math.max(8, r.right - w), window.innerWidth - w - 8);
+    var top = r.bottom + 4;
+    if (top + 280 > window.innerHeight) top = Math.max(8, r.top - 4 - Math.min(280, window.innerHeight - 16));
+    menu.style.position = 'fixed';
+    menu.style.top = Math.round(top) + 'px';
+    menu.style.left = Math.round(left) + 'px';
+    menu.style.width = w + 'px';
+    menu.style.zIndex = '45';
+  }
+  function ddPaintFilterChrome() {
+    var n = ddActiveFilterCount();
+    document.querySelectorAll('[data-dd="clearFilters"]').forEach(function (b) {
+      b.textContent = n ? ('Clear filters (' + n + ')') : 'Clear filters';
+      b.disabled = !n;
+      b.classList.toggle('link', !n);
+    });
+    document.querySelectorAll('.dd-filters-btn').forEach(function (b) {
+      b.classList.toggle('on', n > 0);
+      var badge = b.querySelector('.dd-fcnt');
+      if (n && !badge) { badge = document.createElement('span'); badge.className = 'dd-fcnt'; b.appendChild(badge); }
+      if (badge) {
+        if (n) badge.textContent = String(n);
+        else badge.remove();
+      }
+    });
+  }
+  function ddTh(col, items) {
+    var f = ddNormFilter();
+    var sorted = f.sort === col.key;
+    var arrow = sorted ? (f.dir === 'desc' ? '▾' : '▴') : '';
+    var active = ddColFilterOn(col.key);
+    var open = S.ddColOpen === col.key;
+    return '<th class="' + (col.thClass || '') + (sorted ? ' is-sorted' : '') + (active ? ' is-filtered' : '') + '">' +
+      '<div class="dd-th">' +
+        '<button type="button" class="dd-sort" data-dd="sort" data-k="' + esc(col.key) + '">' + esc(col.label) + (arrow ? '<span class="dd-arrow">' + arrow + '</span>' : '') + '</button>' +
+        '<button type="button" class="dd-colf' + (active ? ' on' : '') + (open ? ' open' : '') + '" data-dd="colFilter" data-k="' + esc(col.key) + '" aria-label="Filter ' + esc(col.label) + '" aria-expanded="' + (open ? 'true' : 'false') + '">▾</button>' +
+      '</div></th>';
+  }
+  function ddSortSelect() {
+    var f = ddNormFilter();
+    var opts = [{ key: 'sort', label: 'List order' }].concat(ddCols().map(function (c) { return { key: c.key, label: c.label }; }));
+    return '<label class="small muted dd-sort-lab">Sort <select class="box" data-ddf="sort" aria-label="Sort">' +
+      opts.map(function (o) { return '<option value="' + esc(o.key) + '"' + (f.sort === o.key || (!f.sort && o.key === 'sort') ? ' selected' : '') + '>' + esc(o.label) + '</option>'; }).join('') +
+      '</select></label>' +
+      '<label class="small muted dd-sort-lab">Direction <select class="box" data-ddf="dir" aria-label="Sort direction">' +
+        '<option value="asc"' + (f.dir !== 'desc' ? ' selected' : '') + '>Asc</option>' +
+        '<option value="desc"' + (f.dir === 'desc' ? ' selected' : '') + '>Desc</option></select></label>';
+  }
+  function ddFilterFields(items) {
+    return ddCols().map(function (col) {
+      var f = ddNormFilter(), cf = f.cols[col.key] || {};
+      var h = '<div class="dd-ff"><div class="dd-ff-l">' + esc(col.label) + '</div>';
+      if (col.type === 'enum') {
+        var sel = cf.values || [];
+        h += ddColEnumOpts(col, items).map(function (v) {
+          return '<label class="dd-colopt"><input type="checkbox" data-ddcf="' + esc(col.key) + '" value="' + esc(v) + '"' + (sel.indexOf(v) >= 0 ? ' checked' : '') + '> ' + esc(v || '(blank)') + '</label>';
+        }).join('');
+      } else {
+        h += '<input class="txt" data-ddqf="' + esc(col.key) + '" placeholder="Contains..." value="' + esc(cf.text || '') + '">';
+      }
+      return h + '</div>';
+    }).join('');
+  }
+  function ddClearBtn() {
+    var n = ddActiveFilterCount();
+    return '<button type="button" class="btn sm' + (n ? '' : ' link') + '" data-dd="clearFilters"' + (n ? '' : ' disabled') + '>Clear filters' + (n ? ' (' + n + ')' : '') + '</button>';
+  }
 
   function ddFilters(items) {
-    var f = S.ddf, owners = [];
-    (items || []).forEach(function (i) { if (i.owner && owners.indexOf(i.owner) < 0) owners.push(i.owner); });
-    owners.sort();
-    var cats = ddCfg().cats.slice();
-    (items || []).forEach(function (i) { if (i.category && cats.indexOf(i.category) < 0) cats.push(i.category); });
-    return '<div class="ddfilters" id="dd-filters">' +
+    var f = ddNormFilter(), n = ddActiveFilterCount(), phone = ddIsPhone();
+    var hideLab = ddKindName() === 'ab1751' ? ' Hide confirmed' : ' Hide done / N/A';
+    var h = '<div id="dd-filter-host"><div class="ddfilters' + (n ? ' is-active' : '') + '" id="dd-filters">' +
       '<input class="search" data-ddf="q" placeholder="Filter items" value="' + esc(f.q || '') + '">' +
-      '<select class="box" data-ddf="category" aria-label="Category"><option value="">All categories</option>' + opt(cats, f.category) + '</select>' +
-      '<select class="box" data-ddf="owner" aria-label="Owner"><option value="">All owners</option>' + opt(owners, f.owner) + '</select>' +
-      '<select class="box" data-ddf="status" aria-label="Status"><option value="">All statuses</option>' + opt(ddCfg().status, f.status) + '</select>' +
-      '<label class="small muted ddchk"><input type="checkbox" data-ddf="flaggedOnly"' + (f.flaggedOnly ? ' checked' : '') + '> Flagged issues only</label>' +
+      (phone ? '<button type="button" class="btn sm dd-filters-btn' + (n ? ' on' : '') + '" data-dd="filters" aria-expanded="' + (!!S.ddFiltersOpen) + '" aria-controls="dd-filters-panel">Filters' + (n ? '<span class="dd-fcnt">' + n + '</span>' : '') + '</button>' : '') +
+      ddClearBtn() +
       '<label class="small muted ddchk"><input type="checkbox" data-ddf="overdue"' + (f.overdue ? ' checked' : '') + '> Overdue</label>' +
       '<label class="small muted ddchk"><input type="checkbox" data-ddf="group"' + (f.group !== false ? ' checked' : '') + '> Group by category</label>' +
-      '<label class="small muted ddchk"><input type="checkbox" data-ddf="hideDone"' + (f.hideDone ? ' checked' : '') + '>' + (ddKindName() === 'ab1751' ? ' Hide confirmed' : ' Hide done / N/A') + '</label>' +
-      '<select class="box" data-ddf="sort" aria-label="Sort"><option value="sort"' + (f.sort === 'sort' || !f.sort ? ' selected' : '') + '>List order</option>' +
-      '<option value="due"' + (f.sort === 'due' ? ' selected' : '') + '>Due date</option>' +
-      '<option value="status"' + (f.sort === 'status' ? ' selected' : '') + '>Status</option>' +
-      '<option value="owner"' + (f.sort === 'owner' ? ' selected' : '') + '>Owner</option></select>' +
+      '<label class="small muted ddchk"><input type="checkbox" data-ddf="hideDone"' + (f.hideDone ? ' checked' : '') + '>' + hideLab + '</label>' +
       '</div>';
+    if (phone) {
+      h += '<div class="dd-scrim" data-dd="filtersClose" hidden></div>';
+      h += '<div class="dd-filters-panel" id="dd-filters-panel" role="dialog" aria-label="Filters"' + (S.ddFiltersOpen ? '' : ' hidden') + '>' +
+        '<div class="dd-sheet-hd"><b>Sort and filters</b><button type="button" class="btn sm" data-dd="filtersClose">Done</button></div>' +
+        ddSortSelect() + ddFilterFields(items) + '<div class="dd-sheet-ft">' + ddClearBtn() + '</div></div>';
+    }
+    h += '</div>';
+    return h;
   }
 
   function ddFlags(items) {
@@ -2497,10 +2700,7 @@
         return '<section class="ddsec">' + head + g.items.map(function (it) { return ddCard(table, it, isDeal); }).join('') + '</section>';
       }).join('') + '</div>';
     }
-    var head = '<thead><tr>' +
-      '<th class="dd-col-cat">Category</th><th class="dd-col-item">Item</th><th>Owner</th><th>Due date</th>' +
-      '<th>Status</th><th>Risk</th><th>Issue flag</th><th>Issue / finding</th><th>Proposed solution</th>' +
-      '<th>Next step</th><th>Comments</th><th>Doc link</th><th>Last updated</th></tr></thead>';
+    var head = '<thead><tr>' + ddCols().map(function (c) { return ddTh(c, items); }).join('') + '</tr></thead>';
     var body = groups.map(function (g) {
       var rows = '';
       if (grouped && g.cat) {
@@ -2548,6 +2748,20 @@
     }
     if (typeof bindWideTables === 'function') bindWideTables();
     if (typeof grow === 'function') document.querySelectorAll('#dd-body textarea.inl, .dd-cards textarea.inl').forEach(grow);
+    ddPaintFilterChrome();
+    ddPlaceColMenu();
+    var panel = document.getElementById('dd-filters-panel'), scrim = document.querySelector('#dd-filter-host .dd-scrim');
+    if (panel) { if (S.ddFiltersOpen) panel.removeAttribute('hidden'); else panel.setAttribute('hidden', ''); }
+    if (scrim) { if (S.ddFiltersOpen) scrim.removeAttribute('hidden'); else scrim.setAttribute('hidden', ''); }
+  }
+  function ddSyncColMenu(items) {
+    var old = document.getElementById('dd-colmenu');
+    if (!S.ddColOpen) { if (old) old.remove(); return; }
+    var col = ddColByKey(S.ddColOpen);
+    if (!col) { if (old) old.remove(); return; }
+    var html = ddColMenu(col, items || []);
+    if (old) old.outerHTML = html; else document.body.insertAdjacentHTML('beforeend', html);
+    ddPlaceColMenu();
   }
 
   function ddDealKinds() {
@@ -2712,12 +2926,52 @@
     var b = e.target.closest && e.target.closest('[data-dd]'); if (!b) return;
     var a = b.getAttribute('data-dd');
     if (a === 'start') { ddStart(b.getAttribute('data-deal'), b.getAttribute('data-tid')); }
-    else if (a === 'grid') { S.dealGrid = b.getAttribute('data-k') || 'due_diligence'; render(); var el = document.getElementById('dd-checklist'); if (el) el.scrollIntoView({ block: 'start' }); }
+    else if (a === 'grid') { S.dealGrid = b.getAttribute('data-k') || 'due_diligence'; S.ddColOpen = null; var gone = document.getElementById('dd-colmenu'); if (gone) gone.remove(); render(); var el = document.getElementById('dd-checklist'); if (el) el.scrollIntoView({ block: 'start' }); }
     else if (a === 'open') { S.ddOpen = b.getAttribute('data-id'); render(); setTimeout(function () { var el = document.querySelector('[data-ddid="' + b.getAttribute('data-id') + '"]'); if (el) el.scrollIntoView({ block: 'center' }); }, 50); }
     else if (a === 'sec') { var cat = b.getAttribute('data-cat'); S.ddClosed[cat] = !S.ddClosed[cat]; ddRefreshDealBody(); }
     else if (a === 'add') { ddAddDealItem(b.getAttribute('data-clid')); }
     else if (a === 'addTmpl') { ddAddTmplItem(b.getAttribute('data-tid')); }
     else if (a === 'pull') { ddPullMissing(b.getAttribute('data-clid')); }
+    else if (a === 'sort') {
+      var k = b.getAttribute('data-k') || 'sort';
+      if (S.ddf.sort === k) S.ddf.dir = S.ddf.dir === 'desc' ? 'asc' : 'desc';
+      else { S.ddf.sort = k; S.ddf.dir = 'asc'; }
+      S.ddColOpen = null;
+      var sm = document.getElementById('dd-colmenu'); if (sm) sm.remove();
+      ddRefreshDealBody();
+    }
+    else if (a === 'colFilter') {
+      e.preventDefault(); e.stopPropagation();
+      var ck = b.getAttribute('data-k');
+      S.ddColOpen = S.ddColOpen === ck ? null : ck;
+      var host = document.getElementById('dd-body');
+      var list = [];
+      if (host && host.getAttribute('data-ddmode') === 'deal') {
+        var cl = S.dd_checklists.find(function (c) { return c.id === host.getAttribute('data-clid'); });
+        list = cl ? ddItemsOf(cl) : [];
+      } else if (host) {
+        var tid = host.getAttribute('data-tid');
+        list = S.dd_template_items.filter(function (i) { return i.template_id === tid; });
+      }
+      document.querySelectorAll('.dd-colf.open').forEach(function (x) { x.classList.remove('open'); x.setAttribute('aria-expanded', 'false'); });
+      if (S.ddColOpen) { b.classList.add('open'); b.setAttribute('aria-expanded', 'true'); }
+      ddSyncColMenu(list);
+    }
+    else if (a === 'colClear') {
+      e.stopPropagation();
+      var ck2 = b.getAttribute('data-k');
+      if (S.ddf.cols) delete S.ddf.cols[ck2];
+      ddRefreshDealBody();
+      var host2 = document.getElementById('dd-body'), list2 = [];
+      if (host2 && host2.getAttribute('data-ddmode') === 'deal') {
+        var cl2 = S.dd_checklists.find(function (c) { return c.id === host2.getAttribute('data-clid'); });
+        list2 = cl2 ? ddItemsOf(cl2) : [];
+      } else if (host2) list2 = S.dd_template_items.filter(function (i) { return i.template_id === host2.getAttribute('data-tid'); });
+      ddSyncColMenu(list2);
+    }
+    else if (a === 'clearFilters') { ddClearFilters(); var cm = document.getElementById('dd-colmenu'); if (cm) cm.remove(); render(); }
+    else if (a === 'filters') { S.ddFiltersOpen = true; ddRefreshDealBody(); }
+    else if (a === 'filtersClose') { S.ddFiltersOpen = false; ddRefreshDealBody(); }
     else if (a === 'flag') {
       var id = b.getAttribute('data-id'), table = b.getAttribute('data-t') || 'dd_items';
       var row = (table === 'dd_template_items' ? S.dd_template_items : S.dd_items).find(function (x) { return x.id === id; });
@@ -2727,16 +2981,53 @@
   });
   document.addEventListener('change', function (e) {
     var el = e.target; if (!el || !el.getAttribute) return;
+    if (el.hasAttribute('data-ddcf')) {
+      var key = el.getAttribute('data-ddcf'), val = el.value;
+      ddNormFilter();
+      var cur = S.ddf.cols[key] || (S.ddf.cols[key] = { values: [] });
+      if (!cur.values) cur.values = [];
+      var i = cur.values.indexOf(val);
+      if (el.checked && i < 0) cur.values.push(val);
+      if (!el.checked && i >= 0) cur.values.splice(i, 1);
+      if (!cur.values.length && !cur.text) delete S.ddf.cols[key];
+      ddRefreshDealBody();
+      return;
+    }
     if (el.getAttribute('data-ddf') == null) return;
     var k = el.getAttribute('data-ddf');
     S.ddf[k] = el.type === 'checkbox' ? el.checked : el.value;
     ddRefreshDealBody();
   });
   document.addEventListener('input', function (e) {
-    var el = e.target; if (!el || el.getAttribute('data-ddf') !== 'q') return;
-    S.ddf.q = el.value; ddRefreshDealBody();
+    var el = e.target; if (!el || !el.getAttribute) return;
+    if (el.getAttribute('data-ddf') === 'q') { S.ddf.q = el.value; ddRefreshDealBody(); ddPaintFilterChrome(); return; }
+    if (el.hasAttribute('data-ddqf')) {
+      var key = el.getAttribute('data-ddqf');
+      ddNormFilter();
+      var cur = S.ddf.cols[key] || (S.ddf.cols[key] = {});
+      cur.text = el.value;
+      if (!String(cur.text || '').trim() && !(cur.values && cur.values.length)) delete S.ddf.cols[key];
+      ddRefreshDealBody();
+      ddPaintFilterChrome();
+    }
+  });
+  document.addEventListener('click', function (e) {
+    if (!S.ddColOpen) return;
+    if (e.target.closest && (e.target.closest('#dd-colmenu') || e.target.closest('[data-dd=colFilter]'))) return;
+    S.ddColOpen = null;
+    var m = document.getElementById('dd-colmenu'); if (m) m.remove();
+    document.querySelectorAll('.dd-colf.open').forEach(function (x) { x.classList.remove('open'); x.setAttribute('aria-expanded', 'false'); });
   });
   document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') {
+      if (S.ddColOpen) {
+        S.ddColOpen = null;
+        var m = document.getElementById('dd-colmenu'); if (m) m.remove();
+        document.querySelectorAll('.dd-colf.open').forEach(function (x) { x.classList.remove('open'); });
+        e.preventDefault(); return;
+      }
+      if (S.ddFiltersOpen) { S.ddFiltersOpen = false; ddRefreshDealBody(); e.preventDefault(); return; }
+    }
     if (e.key !== 'Enter') return;
     var el = e.target;
     if (!el || !el.hasAttribute('data-dd-newtitle')) return;
