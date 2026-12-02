@@ -1060,7 +1060,7 @@
 
 
   // ---------------------------------------------------------------- Site Review queue (preview, behind feature flag 'site_review')
-  // Only accounts listed in public.feature_access can read any review table (enforced by row level security).
+  // Accounts listed in public.feature_access can read review tables (enforced by row level security).
   var RV_STATUS = ['New', 'Reviewing', 'Pursue', 'Outreach', 'LOI', 'Dead'];
   var RV_GRADES = ['A', 'B', 'C', 'Pass'];
   var RV_TONE = { New: '', Reviewing: 'info', Pursue: 'acc', Outreach: 'warn', LOI: 'ok', Dead: 'bad' };
@@ -1249,8 +1249,7 @@
     var st = rvStats(), f = S.rvf;
     var cities = {}; S.review_sites.forEach(function (s) { if (s.in_default_view || s.source === 'map') cities[s.jurisdiction] = (cities[s.jurisdiction] || 0) + 1; });
     var cityOpts = [['_target', 'Target markets (San Marcos, Vista, Carlsbad, Escondido)']].concat(Object.keys(cities).sort().map(function (c) { return [c, (c === 'Unincorporated San Diego County' ? 'Unincorporated County' : c) + ' (' + cities[c] + ')']; }));
-    var h = '<div class="rvpreview">Preview: only you can see Site Review. Brad has no access and gets no emails or notifications until you turn it on for him.</div>' +
-      '<div class="hd"><div><h1>Site review</h1><div class="sub">' + st.total.toLocaleString() + ' sites · A ' + st.by.A + ' · B ' + st.by.B + ' · C ' + st.by.C + ' · Pass ' + st.by.Pass + '</div></div>' +
+    var h = '<div class="hd"><div><h1>Site review</h1><div class="sub">' + st.total.toLocaleString() + ' sites · A ' + st.by.A + ' · B ' + st.by.B + ' · C ' + st.by.C + ' · Pass ' + st.by.Pass + '</div></div>' +
       '<div class="r"><div class="seg rvview">' + [['', 'All'], ['ungraded', 'Not graded (' + (st.total - st.graded) + ')'], ['ab', 'A or B (' + st.ab + ')'], ['pursue', 'Pursue and up (' + st.pursue + ')']].map(function (v) {
         return '<button data-rv="view" data-v="' + v[0] + '" class="' + (f.view === v[0] ? 'on' : '') + '">' + v[1] + '</button>'; }).join('') + '</div></div></div>' +
       '<div class="card" style="padding:0;overflow:hidden"><div class="toolbar rvtool">' +
@@ -1318,8 +1317,7 @@
     var list = rvFiltered(), i = list.findIndex(function (x) { return x.id === s.id; });
     var prev = i > 0 ? list[i - 1].site_key : null, next = i >= 0 && i < list.length - 1 ? list[i + 1].site_key : null;
     var mu = rvMapUrl(s), gm = rvGmaps(s);
-    var h = '<div class="rvpreview">Preview: only you can see Site Review.</div>';
-    h += '<div class="rvnav"><a class="btn sm" href="#/review">&lsaquo; Back to list</a><span class="muted small">' + (i >= 0 ? (i + 1) + ' of ' + list.length + ' in this filter' : '') + '</span>' +
+    var h = '<div class="rvnav"><a class="btn sm" href="#/review">&lsaquo; Back to list</a><span class="muted small">' + (i >= 0 ? (i + 1) + ' of ' + list.length + ' in this filter' : '') + '</span>' +
       '<span style="margin-left:auto;display:flex;gap:6px">' + (prev ? '<a class="btn sm" href="#/review/' + encodeURIComponent(prev) + '">&lsaquo; Prev</a>' : '') + (next ? '<a class="btn sm" href="#/review/' + encodeURIComponent(next) + '">Next &rsaquo;</a>' : '') + '</span></div>';
     h += '<div class="hd" style="margin-bottom:10px"><div style="min-width:0"><div class="muted small">Rank ' + esc(s.review_rank) + (s.qc_rank ? ' &middot; QC top-100 #' + esc(s.qc_rank) : '') + ' &middot; Site ' + esc(s.site_key) + '</div>' +
       '<h1>' + esc(rvTitle(s)) + '</h1><div class="sub">' + esc(rvCity(s)) + (s.community && s.community.toLowerCase() !== String(s.jurisdiction || '').toLowerCase() ? ' &middot; ' + esc(s.community.charAt(0) + s.community.slice(1).toLowerCase()) : '') + '</div>' +
@@ -1787,11 +1785,10 @@
 
 
   // ---------------------------------------------------------------- Sites (merged Site Screening + Site Review)
-  // Visible only when has_feature('site_review') (Peter for now). Brad keeps #/screening.
+  // Available to members with feature_access.site_review (both partners).
   // Shared editable fields live on public.sites + comments, the same records as the
   // shared map at /sync/, keyed by map_site_id and APN. Review-queue rows that are
-  // not already on the shared screening list are created as preview_only so Brad
-  // cannot see them.
+  // not already on the shared list get a normal sites row (visible to all members).
   var ST_STATUS = ['New', 'Reviewing', 'Owner contacted', 'In talks', 'Pursue', 'Outreach', 'LOI', 'Pass', 'Dead'];
   var ST_GRADES = ['A', 'B', 'C', 'D', 'Pass'];
   var ST_CONTACT = ['contact_name', 'contact_phone', 'contact_email', 'mailing_address', 'contact_notes'];
@@ -1882,7 +1879,7 @@
     var p = stPortalForReview(r);
     if (p) return p;
     var row = {
-      code: r.site_key, source: 'map', category: 'From map', map_site_id: r.site_key, preview_only: true,
+      code: r.site_key, source: 'map', category: 'From map', map_site_id: r.site_key, preview_only: false,
       jurisdiction: r.jurisdiction || null, apn_text: (r.apns || []).join(', ') || null,
       acres: r.acres != null ? r.acres : null, zone: r.zones || null, county: siteCountyShortName(stRouteCounty()) || 'San Diego', ahj: r.jurisdiction || null,
       status: r.status && r.status !== 'New' ? r.status : null, grade: r.grade || null,
@@ -2077,7 +2074,7 @@
     if (!S.rvLoaded) { rvLoad(); return '<div class="card muted">Loading sites...</div>'; }
     if (routeObj && routeObj.key) return stDetail(routeObj);
     var co = stRouteCounty(routeObj), st = stStats(co), f = S.stf, nFilt = stFilterCount();
-    var h = '<div class="stpage' + (S.stFiltersOpen ? ' st-filters-open' : '') + '"><div class="hd sthd"><div><h1>' + esc(co.name) + ' <span class="stpill" title="Only you can see Sites. Brad still has Site Screening and the shared map for the existing list. Nothing is emailed.">Preview, only you</span></h1>' +
+    var h = '<div class="stpage' + (S.stFiltersOpen ? ' st-filters-open' : '') + '"><div class="hd sthd"><div><h1>' + esc(co.name) + '</h1>' +
       '<div class="sub">' + st.total.toLocaleString() + ' sites · A ' + st.by.A + ' · B ' + st.by.B + ' · C ' + st.by.C + ' · D ' + (st.by.D || 0) + ' · Pass ' + st.by.Pass + '</div></div>' +
       '<div class="r">' + screeningToolBtn(screeningToolUrl(co), 'btn pri st-mapbtn') + '</div></div>' +
       '<div class="card stcard" style="padding:0;overflow:hidden"><div class="toolbar rvtool sttool">' +
