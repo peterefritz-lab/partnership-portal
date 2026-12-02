@@ -2841,7 +2841,7 @@
     var cur = ddDealCur(d);
     var tmpl = ddTmpl(cur.tid) || { id: cur.tid, name: cur.label };
     var cl = ddChecklistForDeal(d.id, cur.tid);
-    var h = '<div class="ddblock" id="dd-checklist">' + ddDealTabs(d) + '<div class="card ddcard">' + ddDatalist();
+    var h = '<div class="ddblock" id="dd-checklist"><div class="dd-stick">' + ddDealTabs(d) + '<div class="card ddcard ddcard-hd">' + ddDatalist();
     h += '<div class="ch"><h2>' + esc(tmpl.name || cur.label) + '</h2>';
     if (cl) {
       h += '<div class="r"><a class="btn sm link" href="#/templates/' + encodeURIComponent(tmpl.id) + '">Master template</a></div>';
@@ -2851,11 +2851,13 @@
     h += '</div>';
     if (!cl) {
       h += '<button type="button" class="btn pri" data-dd="start" data-deal="' + esc(d.id) + '" data-tid="' + esc(tmpl.id) + '">Start checklist from template</button>';
-      h += '</div></div>';
+      h += '</div></div></div>';
       return h;
     }
-    h += ddFlags(ddItemsOf(cl));
     h += ddFilters(ddItemsOf(cl));
+    h += '</div></div>';
+    h += '<div class="card ddcard ddcard-body">';
+    h += ddFlags(ddItemsOf(cl));
     h += '<div id="dd-body" data-ddmode="deal" data-clid="' + esc(cl.id) + '">' + ddGrid(ddItemsOf(cl), 'dd_items', true) + '</div>';
     h += ddAddRow(true, cl.id);
     h += '<div class="ddfoot"><button type="button" class="btn sm link" data-dd="pull" data-clid="' + esc(cl.id) + '">Add any new items from the master template</button></div>';

@@ -480,7 +480,12 @@ table.t.st-table .btn.sm{padding:2px 7px;font-size:12px}
 
 #dd-checklist{scroll-margin-top:calc(var(--app-top-h, 56px) + 8px)}
 .ddblock{margin:4px 0 0}
-.ddtabbar{position:sticky;top:var(--app-top-h, 56px);z-index:15;display:grid;grid-template-columns:1fr 1fr;gap:8px;background:var(--bg);padding:4px 0 0;margin:0}
+.dd-stick{position:sticky;top:var(--app-top-h, 56px);z-index:15;background:var(--bg);padding-top:4px}
+.ddtabbar{display:grid;grid-template-columns:1fr 1fr;gap:8px;background:transparent;padding:0;margin:0}
+.ddcard-hd{border-bottom:0;border-bottom-left-radius:0;border-bottom-right-radius:0;padding-bottom:8px}
+.ddcard-hd .ch{margin-bottom:8px}
+.ddcard-hd .ddfilters{margin:0;padding:6px 0 0}
+.ddcard-body{border-top:0;border-top-left-radius:0;border-top-right-radius:0;padding-top:8px}
 .ddtabbar button{display:flex;flex-direction:column;align-items:stretch;gap:6px;text-align:left;border:1px solid var(--line);border-bottom:0;background:var(--graybg);border-radius:12px 12px 0 0;padding:10px 14px 12px;cursor:pointer;color:var(--tx2);min-width:0;box-shadow:none;font-weight:500}
 .ddtabbar button.on{background:var(--card);color:var(--tx);font-weight:700;border-bottom:1px solid var(--card);margin-bottom:-1px;padding-bottom:13px;position:relative;z-index:1}
 .ddblock > .ddcard{border-top-left-radius:0;border-top-right-radius:0;position:relative}
@@ -496,7 +501,8 @@ table.t.st-table .btn.sm{padding:2px 7px;font-size:12px}
 .ddgrid-empty{display:flex;align-items:flex-start;overflow:auto}
 .dd-cards{overflow:auto}
 @media (max-width:760px){
-  .ddtabbar{top:var(--app-top-h, 96px);gap:6px;padding:2px 0 0}
+  .dd-stick{top:var(--app-top-h, 96px);padding-top:2px}
+  .ddtabbar{gap:6px}
   .ddtabbar button{padding:9px 10px 10px;border-radius:10px 10px 0 0;gap:5px}
   .ddtabbar button.on{padding-bottom:11px}
   .ddtab-name{font-size:13px}
