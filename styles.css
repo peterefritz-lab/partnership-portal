@@ -478,8 +478,28 @@ table.t.st-table .btn.sm{padding:2px 7px;font-size:12px}
   table.t.st-table a.site-link{font-size:13px}
 }
 
-.ddtabs{margin:0 0 10px;flex-wrap:wrap;scroll-margin-top:88px}
-.ddtabs button{white-space:nowrap}
+#dd-checklist{scroll-margin-top:calc(var(--app-top-h, 56px) + var(--ddtabbar-h, 72px) + 8px)}
+.ddtabbar{position:sticky;top:var(--app-top-h, 56px);z-index:15;display:grid;grid-template-columns:1fr 1fr;gap:8px;background:var(--bg);padding:4px 0 10px;margin:0 0 16px}
+.ddtabbar button{display:flex;flex-direction:column;align-items:stretch;gap:8px;text-align:left;border:1.5px solid var(--line);background:#fff;border-radius:10px;padding:10px 14px 12px;cursor:pointer;color:var(--tx);min-width:0;box-shadow:none}
+.ddtabbar button.on{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:700;box-shadow:0 1px 2px rgba(79,70,229,.25)}
+.ddtab-name{font-size:15px;font-weight:700;line-height:1.25}
+.ddtabbar button:not(.on) .ddtab-name{font-weight:650;color:var(--tx)}
+.ddtab-row{display:flex;align-items:center;gap:8px;min-width:0}
+.ddtab-meta{font-size:12px;font-weight:650;white-space:nowrap}
+.ddtabbar button.on .ddtab-meta{color:rgba(255,255,255,.92)}
+.ddtabbar button:not(.on) .ddtab-meta{color:var(--tx2)}
+.ddtab-track{display:block;flex:1;min-width:48px;height:6px;border-radius:99px;overflow:hidden;background:var(--line2)}
+.ddtabbar button.on .ddtab-track{background:rgba(255,255,255,.28)}
+.ddtab-track i{display:block;height:100%;background:var(--ok);border-radius:99px}
+.ddtabbar button.on .ddtab-track i{background:#fff}
+.ddtab-flags{font-size:11px;font-weight:700;white-space:nowrap;color:var(--bad)}
+.ddtabbar button.on .ddtab-flags{color:#fde68a}
+@media (max-width:760px){
+  .ddtabbar{top:var(--app-top-h, 96px);gap:6px;padding:2px 0 8px;margin-bottom:12px}
+  .ddtabbar button{padding:9px 10px 10px;border-radius:9px;gap:6px}
+  .ddtab-name{font-size:13px}
+  .ddtab-meta,.ddtab-flags{font-size:11px}
+}
 
 .tabbar button.moretab{display:flex;flex-direction:column;align-items:center;font-size:10px;color:var(--tx3);gap:1px;font-weight:600;padding:2px 4px;min-width:0;flex:1;background:none;border:0;cursor:pointer;font-family:inherit}
 .tabbar button.moretab.on{color:var(--acc)}

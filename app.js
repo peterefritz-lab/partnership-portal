@@ -612,6 +612,7 @@
       inl('deals', d.id, 'location', d.location, { ph: 'Location', cls: 'sub', multi: 1 }) +
       (linkedSite ? '<div class="r" style="margin-top:6px">' + mapsLinks(linkedSite.lat, linkedSite.lon, 'btn sm') + '</div>' : '') + '</div>' +
       '<div class="r" style="flex-direction:column;align-items:flex-end"><div class="muted small">STATUS</div>' + pill('deals', d.id, 'status', d.status, DEAL_STATUS, 'Status') + edtag(d) + '</div></div>';
+    h += typeof ddDealTabs === 'function' ? ddDealTabs(d) : '';
     h += '<div class="grid g2"><div class="stack">';
     h += '<div class="card"><div class="ch"><h2>Summary</h2></div>' + inl('deals', d.id, 'summary', d.summary, { multi: 1, ph: 'Site, seller, buyer' }) + '<div style="margin-top:10px">' + folderRow('deals', d) + '</div></div>';
     h += '<div class="card"><div class="ch"><h2>Terms</h2><div class="r"><button class="btn link" data-act="addTerm" data-id="' + esc(d.id) + '">+ Add term</button></div></div><div class="kv">' +
@@ -881,7 +882,15 @@
     bindWideTables();
   }
   function grow(el) { el.style.height = 'auto'; el.style.height = (el.scrollHeight + 2) + 'px'; }
+  function syncStickyOffsets() {
+    var top = document.querySelector('.app .top');
+    var h = top ? Math.ceil(top.getBoundingClientRect().height) : (window.innerWidth < 760 ? 96 : 56);
+    document.documentElement.style.setProperty('--app-top-h', h + 'px');
+    var bar = document.querySelector('.ddtabbar');
+    document.documentElement.style.setProperty('--ddtabbar-h', bar ? (Math.ceil(bar.getBoundingClientRect().height) + 'px') : '0px');
+  }
   function bindWideTables() {
+    syncStickyOffsets();
     if (!root) return;
     root.querySelectorAll('.tbl-scroll').forEach(function (box) {
       var top = box.querySelector('.tbl-top'), wrap = box.querySelector('.tbl-wrap'), inner = box.querySelector('.tbl-top-inner');
@@ -2297,7 +2306,7 @@
     return S.dd_checklists.find(function (c) { return c.deal_id === dealId && (!tid || c.template_id === tid); }) || null;
   }
   function ddItemsOf(cl) { return S.dd_items.filter(function (i) { return i.checklist_id === cl.id; }); }
-  function ddDone(it) { return ddCfg().doneStatus.indexOf(it.status) >= 0; }
+  function ddDone(it, tid) { return ddCfg(tid).doneStatus.indexOf(it.status) >= 0; }
   function ddToday() {
     var d = new Date();
     return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
@@ -2307,8 +2316,8 @@
     return String(it.due_date).slice(0, 10) < ddToday();
   }
   function ddFlag(it) { return !!(it.flagged || it.status === 'Issue' || it.risk === 'High'); }
-  function ddProgress(items) {
-    var n = items.length, d = items.filter(ddDone).length;
+  function ddProgress(items, tid) {
+    var n = items.length, d = items.filter(function (it) { return ddDone(it, tid); }).length;
     return { n: n, d: d, pct: n ? Math.round(d * 100 / n) : 0 };
   }
   function ddBar(p) {
@@ -2541,26 +2550,45 @@
     if (typeof grow === 'function') document.querySelectorAll('#dd-body textarea.inl, .dd-cards textarea.inl').forEach(grow);
   }
 
-  function ddDealSection(d) {
-    var kinds = [
+  function ddDealKinds() {
+    return [
       { key: 'due_diligence', tid: (ddMaster() && ddMaster().id) || DD_TID, label: 'Due Diligence / Feasibility' },
       { key: 'ab1751', tid: (ddAbTmpl() && ddAbTmpl().id) || AB_TID, label: 'AB 1751 Validation' }
     ];
+  }
+  function ddDealCur(d) {
+    var kinds = ddDealKinds();
     if (!DD_KIND[S.dealGrid]) S.dealGrid = 'due_diligence';
     var cur = kinds.filter(function (k) { return k.key === S.dealGrid; })[0] || kinds[0];
     S.ddActiveTid = cur.tid;
+    return cur;
+  }
+  function ddDealTabs(d) {
+    if (!d) return '';
+    var kinds = ddDealKinds(), cur = ddDealCur(d);
+    return '<div class="ddtabbar" role="tablist" aria-label="Deal checklists">' + kinds.map(function (k) {
+      var on = k.key === cur.key;
+      var kcl = ddChecklistForDeal(d.id, k.tid);
+      var items = kcl ? ddItemsOf(kcl) : [];
+      var p = ddProgress(items, k.tid);
+      var flags = items.filter(ddFlag).length;
+      var meta = kcl ? (p.d + '/' + p.n) : 'Not started';
+      var bar = kcl ? ('<span class="ddtab-track" aria-hidden="true"><i style="width:' + p.pct + '%"></i></span>') : '<span class="ddtab-track" aria-hidden="true"><i style="width:0"></i></span>';
+      var extra = (kcl && flags) ? ('<span class="ddtab-flags">' + flags + ' flag' + (flags === 1 ? '' : 's') + '</span>') : '';
+      var label = k.label + (kcl ? (', ' + p.d + ' of ' + p.n + ' done') : ', not started') + (flags ? (', ' + flags + ' flags') : '');
+      return '<button type="button" role="tab" aria-selected="' + (on ? 'true' : 'false') + '" aria-controls="dd-checklist" data-dd="grid" data-k="' + k.key + '" class="' + (on ? 'on' : '') + '" aria-label="' + esc(label) + '">' +
+        '<span class="ddtab-name">' + esc(k.label) + '</span>' +
+        '<span class="ddtab-row">' + bar + '<span class="ddtab-meta">' + esc(meta) + '</span>' + extra + '</span>' +
+        '</button>';
+    }).join('') + '</div>';
+  }
+  function ddDealSection(d) {
+    var cur = ddDealCur(d);
     var tmpl = ddTmpl(cur.tid) || { id: cur.tid, name: cur.label };
     var cl = ddChecklistForDeal(d.id, cur.tid);
-    var tabs = '<div class="seg ddtabs">' + kinds.map(function (k) {
-      var kcl = ddChecklistForDeal(d.id, k.tid);
-      var n = kcl ? ddItemsOf(kcl).length : 0;
-      return '<button type="button" data-dd="grid" data-k="' + k.key + '" class="' + (k.key === cur.key ? 'on' : '') + '">' + esc(k.label) + (n ? ' <span class="muted small">' + n + '</span>' : '') + '</button>';
-    }).join('') + '</div>';
-    var h = tabs + '<div class="card ddcard" id="dd-checklist">' + ddDatalist();
+    var h = '<div class="card ddcard" id="dd-checklist">' + ddDatalist();
     h += '<div class="ch"><h2>' + esc(tmpl.name || cur.label) + '</h2>';
     if (cl) {
-      var items = ddItemsOf(cl), p = ddProgress(items);
-      h += ddBar(p);
       h += '<div class="r"><a class="btn sm link" href="#/templates/' + encodeURIComponent(tmpl.id) + '">Master template</a></div>';
     } else {
       h += '<div class="r"></div>';
