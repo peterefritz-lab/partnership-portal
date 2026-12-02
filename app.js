@@ -253,7 +253,6 @@
   }
   function ownerMatch(o) { return S.ownerFilter === 'All' || o === S.ownerFilter || o === 'Both'; }
 
-
   // ---------------------------------------------------------------- data
   function upsertLocal(t, row) {
     if (!S[t] || !row) return;
@@ -509,7 +508,6 @@
     return h;
   }
 
-
   // ---------------------------------------------------------------- views
   function vDash() {
     var deals = activeDeals(), sites = activeSites(), open = liveTodos().filter(function (t) { return !t.done; });
@@ -612,7 +610,6 @@
       inl('deals', d.id, 'location', d.location, { ph: 'Location', cls: 'sub', multi: 1 }) +
       (linkedSite ? '<div class="r" style="margin-top:6px">' + mapsLinks(linkedSite.lat, linkedSite.lon, 'btn sm') + '</div>' : '') + '</div>' +
       '<div class="r" style="flex-direction:column;align-items:flex-end"><div class="muted small">STATUS</div>' + pill('deals', d.id, 'status', d.status, DEAL_STATUS, 'Status') + edtag(d) + '</div></div>';
-    h += typeof ddDealTabs === 'function' ? ddDealTabs(d) : '';
     h += '<div class="grid g2"><div class="stack">';
     h += '<div class="card"><div class="ch"><h2>Summary</h2></div>' + inl('deals', d.id, 'summary', d.summary, { multi: 1, ph: 'Site, seller, buyer' }) + '<div style="margin-top:10px">' + folderRow('deals', d) + '</div></div>';
     h += '<div class="card"><div class="ch"><h2>Terms</h2><div class="r"><button class="btn link" data-act="addTerm" data-id="' + esc(d.id) + '">+ Add term</button></div></div><div class="kv">' +
@@ -661,7 +658,6 @@
   }
   var CHIP_STYLE = { ok: 'background:var(--okbg);color:var(--ok)', info: 'background:var(--infobg);color:var(--info)', warn: 'background:var(--warnbg);color:var(--warn)', bad: 'background:var(--badbg);color:var(--bad)' };
   function catChip(c) { return c ? '<span class="chip" style="' + (CHIP_STYLE[TONE[c]] || '') + '">' + esc(c) + '</span>' : '<span class="chip">Added</span>'; }
-
   function sitesBody() {
     var list = filteredSites(), mobile = window.innerWidth < 760;
     if (!list.length) return '<div style="padding:16px" class="muted">No sites match these filters.</div>';
@@ -784,7 +780,6 @@
       '</div></div>' + feed(list.slice(0, 400)) + '</div>';
   }
 
-
   // ---------------------------------------------------------------- shell / auth views
   function productName() { return 'Opperties Platform'; }
   function brandMark(extraCls, extraStyle) {
@@ -901,6 +896,34 @@
     var bar = document.querySelector('.ddtabbar');
     document.documentElement.style.setProperty('--ddtabbar-h', bar ? (Math.ceil(bar.getBoundingClientRect().height) + 'px') : '0px');
   }
+  function ddFillHeight(el) {
+    if (!el) return;
+    var phone = window.innerWidth < 760;
+    var pad = phone ? 88 : 64;
+    var minH = phone ? 200 : 360;
+    var y = el.getBoundingClientRect().top;
+    var h = Math.max(minH, Math.floor(window.innerHeight - y - pad));
+    var px = h + 'px';
+    if (el.style.minHeight !== px) el.style.minHeight = px;
+    if (el.style.maxHeight !== px) el.style.maxHeight = px;
+    if (el.style.height !== px) el.style.height = px;
+  }
+  function sizeDdFill() {
+    if (!document.getElementById('dd-checklist') && !document.getElementById('dd-template')) return;
+    document.querySelectorAll('#dd-body .tbl-wrap, #dd-body .dd-cards, #dd-body .ddgrid-empty').forEach(ddFillHeight);
+  }
+  function sizeWideTables() {
+    syncStickyOffsets();
+    if (!root) return;
+    root.querySelectorAll('.tbl-scroll').forEach(function (box) { if (box._size) box._size(); });
+    sizeDdFill();
+  }
+  function scheduleWideTableSize() {
+    requestAnimationFrame(function () {
+      sizeWideTables();
+      requestAnimationFrame(sizeWideTables);
+    });
+  }
   function bindWideTables() {
     syncStickyOffsets();
     if (!root) return;
@@ -908,8 +931,17 @@
       var top = box.querySelector('.tbl-top'), wrap = box.querySelector('.tbl-wrap'), inner = box.querySelector('.tbl-top-inner');
       if (!top || !wrap || !inner) return;
       var size = function () {
-        var y = wrap.getBoundingClientRect().top, phone = window.innerWidth < 760, pad = phone ? 72 : 8;
-        wrap.style.maxHeight = Math.max(phone ? 180 : 360, Math.floor(window.innerHeight - y - pad)) + 'px';
+        var y = wrap.getBoundingClientRect().top, phone = window.innerWidth < 760, pad = phone ? 88 : 64;
+        var minH = phone ? 200 : 360;
+        var avail = Math.max(minH, Math.floor(window.innerHeight - y - pad));
+        var px = avail + 'px';
+        if (box.classList.contains('ddgrid-wrap')) {
+          if (wrap.style.minHeight !== px) wrap.style.minHeight = px;
+          if (wrap.style.maxHeight !== px) wrap.style.maxHeight = px;
+          if (wrap.style.height !== px) wrap.style.height = px;
+        } else {
+          wrap.style.maxHeight = px;
+        }
         var num = wrap.querySelector('th.col-num');
         var left = num ? num.offsetWidth : 0;
         wrap.querySelectorAll('.col-site').forEach(function (el) { el.style.left = left + 'px'; });
@@ -926,18 +958,31 @@
       var lock = false;
       top.onscroll = function () { if (lock) return; lock = true; wrap.scrollLeft = top.scrollLeft; lock = false; };
       wrap.onscroll = function () { if (lock) return; lock = true; top.scrollLeft = wrap.scrollLeft; lock = false; };
+      box._size = size;
       size();
       if (box._ro) try { box._ro.disconnect(); } catch (e) { }
       if (typeof ResizeObserver === 'function') {
-        box._ro = new ResizeObserver(size);
+        box._ro = new ResizeObserver(function () { size(); sizeDdFill(); });
         box._ro.observe(wrap);
         if (wrap.firstElementChild) box._ro.observe(wrap.firstElementChild);
       }
     });
+    sizeDdFill();
+    scheduleWideTableSize();
+  }
+  if (!window.__ddFillBound) {
+    window.__ddFillBound = true;
+    window.addEventListener('scroll', function () {
+      if (!document.getElementById('dd-checklist') && !document.getElementById('dd-template')) return;
+      if (window.__ddFillTick) return;
+      window.__ddFillTick = requestAnimationFrame(function () {
+        window.__ddFillTick = 0;
+        sizeWideTables();
+      });
+    }, { passive: true });
   }
 
   document.addEventListener('focusout', function () { setTimeout(function () { if (pending && !isEditing()) render(); }, 30); });
-
 
   // ---------------------------------------------------------------- editing events
   function readVal(el) {
@@ -1078,7 +1123,6 @@
     var r = await insert('site_parcels', { apn: apn, site_id: siteId }, true);
     if (r) { el.value = ''; el.blur(); render(); }
   }
-
 
   // ---------------------------------------------------------------- Site Review queue (preview, behind feature flag 'site_review')
   // Accounts listed in public.feature_access can read review tables (enforced by row level security).
@@ -1483,7 +1527,6 @@
     if (el.hasAttribute && el.hasAttribute('data-rvcompose') && e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); var k = el.getAttribute('data-rvcompose'); rvPost(k === 'new' ? null : k); }
   });
 
-
   // ---------------------------------------------------------------- click actions
   var ACTS = {
     ownerFilter: function (b) { S.ownerFilter = b.getAttribute('data-v'); render(); },
@@ -1665,7 +1708,6 @@
     boot();
   });
 
-
   var REL_STATUS = ['Prospect', 'Introduced', 'In discussion', 'Diligence', 'Term sheet', 'Committed', 'Passed', 'Inactive'];
   var REL_TYPE = {
     lender: ['Bank', 'Credit union', 'Private lender', 'Hard money', 'Agency', 'Other'],
@@ -1809,7 +1851,6 @@
   }
   function vLenders() { return vRel('lender'); }
   function vInvestors() { return vRel('investor'); }
-
 
   // ---------------------------------------------------------------- Sites (merged Site Screening + Site Review)
   // Available to members with feature_access.site_review (both partners).
@@ -2292,7 +2333,6 @@
   });
 
 
-
   // ---------------------------------------------------------------- Due Diligence / Feasibility checklists
   // Master template lives under Templates. Each deal instantiates a copy with one click.
   // Items learned on a deal can be pushed back to the master template.
@@ -2675,7 +2715,7 @@
 
   function ddGrid(items, table, isDeal) {
     var sorted = ddSortItems(ddFilterItems(items));
-    if (!sorted.length) return '<div class="muted" style="padding:12px">No items match these filters.</div>';
+    if (!sorted.length) return '<div class="ddgrid-empty"><div class="muted" style="padding:12px">No items match these filters.</div></div>';
     var grouped = S.ddf.group !== false;
     var groups = [], last = null;
     if (grouped) {
@@ -2746,8 +2786,9 @@
       if (flags) flags.outerHTML = ddFlags(items);
       body.innerHTML = ddGrid(items, 'dd_template_items', false);
     }
-    if (typeof bindWideTables === 'function') bindWideTables();
     if (typeof grow === 'function') document.querySelectorAll('#dd-body textarea.inl, .dd-cards textarea.inl').forEach(grow);
+    if (typeof bindWideTables === 'function') bindWideTables();
+    if (typeof scheduleWideTableSize === 'function') scheduleWideTableSize();
     ddPaintFilterChrome();
     ddPlaceColMenu();
     var panel = document.getElementById('dd-filters-panel'), scrim = document.querySelector('#dd-filter-host .dd-scrim');
@@ -2800,7 +2841,7 @@
     var cur = ddDealCur(d);
     var tmpl = ddTmpl(cur.tid) || { id: cur.tid, name: cur.label };
     var cl = ddChecklistForDeal(d.id, cur.tid);
-    var h = '<div class="card ddcard" id="dd-checklist">' + ddDatalist();
+    var h = '<div class="ddblock" id="dd-checklist">' + ddDealTabs(d) + '<div class="card ddcard">' + ddDatalist();
     h += '<div class="ch"><h2>' + esc(tmpl.name || cur.label) + '</h2>';
     if (cl) {
       h += '<div class="r"><a class="btn sm link" href="#/templates/' + encodeURIComponent(tmpl.id) + '">Master template</a></div>';
@@ -2810,7 +2851,7 @@
     h += '</div>';
     if (!cl) {
       h += '<button type="button" class="btn pri" data-dd="start" data-deal="' + esc(d.id) + '" data-tid="' + esc(tmpl.id) + '">Start checklist from template</button>';
-      h += '</div>';
+      h += '</div></div>';
       return h;
     }
     h += ddFlags(ddItemsOf(cl));
@@ -2818,7 +2859,7 @@
     h += '<div id="dd-body" data-ddmode="deal" data-clid="' + esc(cl.id) + '">' + ddGrid(ddItemsOf(cl), 'dd_items', true) + '</div>';
     h += ddAddRow(true, cl.id);
     h += '<div class="ddfoot"><button type="button" class="btn sm link" data-dd="pull" data-clid="' + esc(cl.id) + '">Add any new items from the master template</button></div>';
-    h += '</div>';
+    h += '</div></div>';
     return h;
   }
 
