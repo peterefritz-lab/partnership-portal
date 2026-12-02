@@ -1133,7 +1133,7 @@
   var RV_PAGE = 50;
   var RV_TARGET = ['San Marcos', 'Vista', 'Carlsbad', 'Escondido'];
   var RV_OWNER = { religious: 'church', hoa: 'HOA', public: 'public agency', school: 'school', utility: 'utility', nonprofit_club: 'club' };
-  var RV_LIST_COLS = 'id,site_key,review_rank,tool_rank,qc_rank,qc_class,qc_reason,jurisdiction,juris_code,community,address,apns,acres,est_units,zones,tool_status,potential,owner_bucket,owner_type,flag_zoning,flag_slope,slope_pct,qc_note,flags_text,lat,lon,source,in_default_view,status,deal_id,grade,grade_note,graded_by,graded_at,priority,assigned_to,notes,contact_name,contact_phone,contact_email,mailing_address,contact_notes,updated_at,updated_by';
+  var RV_LIST_COLS = 'id,site_key,review_rank,tool_rank,qc_rank,qc_class,qc_reason,jurisdiction,juris_code,community,address,apns,acres,est_units,zones,tool_status,potential,owner_bucket,owner_type,flag_zoning,flag_slope,slope_pct,qc_note,flags_text,lat,lon,source,in_default_view,status,deal_id,grade,grade_note,graded_by,graded_at,priority,assigned_to,notes,contact_name,contact_phone,contact_email,mailing_address,contact_notes,updated_at,updated_by,rank_2to6,rank_score,rank_elig,rank_fin,rank_units,rank_why';
   S.rvOn = false; S.rvLoaded = false; S.rvLoading = false;
   S.review_sites = []; S.rvComments = []; S.rvHist = {}; S.rvFacts = {};
   S.rvf = { q: '', city: '', grade: '', status: '', flag: '', view: '', page: 1 };
@@ -1862,7 +1862,8 @@
   var ST_CONTACT = ['contact_name', 'contact_phone', 'contact_email', 'mailing_address', 'contact_notes'];
   var ST_TONE = Object.assign({}, RV_TONE, { 'Owner contacted': 'warn', 'In talks': 'ok', 'Pass': 'bad' });
   var ST_GTONE = Object.assign({}, RV_GTONE, { D: 'bad' });
-  S.stf = S.stf || { q: '', city: '', grade: '', status: '', priority: '', flag: '', view: '', page: 1 };
+  S.stf = S.stf || { q: '', city: '', grade: '', status: '', priority: '', flag: '', view: '', ranked: true, page: 1 };
+  if (S.stf.ranked == null) S.stf.ranked = true;
 
   function stDigits(a) { return String(a || '').replace(/\D/g, ''); }
   function stApnsOfReview(r) { return (r.apns || []).map(stDigits).filter(function (a) { return a.length >= 7; }); }
@@ -1996,7 +1997,8 @@
   }
 
   function stRowModel(r, p, extra) {
-    var title = r ? rvTitle(r) : (p ? p.code + (p.jurisdiction ? ' · ' + p.jurisdiction : '') : '');
+    var dl = r && r.deal_id && typeof dealById === 'function' ? dealById(r.deal_id) : null;
+    var title = dl ? dl.name : (r ? rvTitle(r) : (p ? p.code + (p.jurisdiction ? ' · ' + p.jurisdiction : '') : ''));
     var city = r ? rvCity(r) : (p && p.jurisdiction) || '';
     var acres = stGet(p, r, 'acres');
     var units = r && r.est_units != null ? r.est_units : (p && p.est_units);
@@ -2008,6 +2010,9 @@
       owner: stGet(p, r, 'owner'),
       href: r ? siteCountyHref(stCountyForPortal(p), encodeURIComponent(r.site_key)) : siteCountyHref(stCountyForPortal(p), 'portal/' + encodeURIComponent(p.code)),
       rank: r ? r.review_rank : '',
+      rank2: r && r.rank_2to6 != null ? r.rank_2to6 : null,
+      rscore: r && r.rank_score != null ? Number(r.rank_score) : null,
+      rwhy: r && r.rank_why ? r.rank_why : '',
       key: r ? r.site_key : ('portal:' + p.code)
     };
   }
@@ -2037,6 +2042,7 @@
       if (f.priority && (f.priority === '_none' ? !!m.priority : m.priority !== f.priority)) return false;
       if (f.flag && m.r) { var fl = rvFlagsOf(m.r); if (f.flag === '_none' ? fl.length : fl.indexOf(f.flag) < 0) return false; }
       if (f.flag && !m.r && f.flag !== '_none') return false;
+      if (f.ranked && !q && m.rank2 == null) return false;
       if (f.view === 'ungraded' && m.grade) return false;
       if (f.view === 'ab' && m.grade !== 'A' && m.grade !== 'B') return false;
       if (f.view === 'pursue' && ['Pursue', 'Outreach', 'LOI'].indexOf(m.status) < 0) return false;
@@ -2048,6 +2054,8 @@
       }
       return true;
     }).sort(function (a, b) {
+      var qa = a.rank2 == null ? 999999 : a.rank2, qb = b.rank2 == null ? 999999 : b.rank2;
+      if (qa !== qb) return qa - qb;
       var ra = a.rank === '' || a.rank == null ? 99999 : a.rank, rb = b.rank === '' || b.rank == null ? 99999 : b.rank;
       return ra - rb || String(a.title).localeCompare(String(b.title));
     });
@@ -2077,11 +2085,12 @@
     var nc = 0;
     if (m.p) nc += S.comments.filter(function (c) { return c.entity_type === 'site' && c.entity_id === m.p.id && !c.deleted_at; }).length;
     if (m.r) nc += S.rvComments.filter(function (c) { return c.review_site_id === m.r.id && !c.deleted_at; }).length;
-    return '<tr data-stkey="' + esc(m.key) + '"><td class="n muted col-num">' + esc(m.rank) + '</td>' +
+    return '<tr data-stkey="' + esc(m.key) + '"><td class="n col-num st-rank' + (m.rank2 == null ? ' muted' : '') + '">' + (m.rank2 != null ? '<b>' + esc(m.rank2) + '</b>' + (m.rscore != null ? '<div class="small muted" title="Score out of 100: 60% AB 1751 eligibility, 40% financial">' + esc(Math.round(m.rscore)) + '</div>' : '') : '') + '</td>' +
       '<td class="col-site" style="min-width:160px"><a class="site-link" href="' + esc(m.href) + '">' + esc(m.title) + '</a>' +
         '<div class="muted small st-sub">' + esc(m.city) + (m.extra ? ' · screening only' : '') + (m.p && !m.p.preview_only && m.r ? ' · on Site Screening' : '') +
         (m.r ? ' ' + mapsLinks(m.r.lat, m.r.lon, 'st-ml', true) : '') + '</div>' +
-        (m.r ? '<div class="rvchips">' + rvChips(m.r) + '</div>' : '') + '</td>' +
+        (m.r ? '<div class="rvchips">' + rvChips(m.r) + '</div>' : '') +
+        (m.rwhy ? '<div class="small muted st-why" title="' + esc(m.rwhy) + '">' + esc(m.rwhy) + '</div>' : '') + '</td>' +
       '<td class="n">' + (m.acres != null && m.acres !== '' ? esc(Number(m.acres).toFixed(2)) : '') + '</td>' +
       '<td class="n">' + esc(m.units == null ? '' : m.units) + '</td>' +
       '<td>' + stGradeSeg(m) + '</td><td>' + stStatusSel(m) + '</td><td>' + stPriSel(m) + '</td>' +
@@ -2096,7 +2105,7 @@
     var h = rvPager(list.length, page, pages);
     if (!slice.length) h += '<div style="padding:18px" class="muted">No sites match these filters.</div>';
     else {
-      var tbl = '<table class="t st-table"><thead><tr><th class="col-num">#</th><th class="col-site">Site</th><th style="text-align:right">Acres</th><th style="text-align:right">Units</th><th>Grade</th><th>Status</th><th>Priority</th><th>Notes</th><th></th></tr></thead><tbody>' +
+      var tbl = '<table class="t st-table"><thead><tr><th class="col-num">Rank</th><th class="col-site">Site</th><th style="text-align:right">Acres</th><th style="text-align:right">Units</th><th>Grade</th><th>Status</th><th>Priority</th><th>Notes</th><th></th></tr></thead><tbody>' +
         slice.map(stListRow).join('') + '</tbody></table>';
       h += '<div class="tbl-scroll"><div class="tbl-top" aria-hidden="true"><div class="tbl-top-inner"></div></div><div class="tbl-wrap">' + tbl + '</div></div>';
     }
@@ -2116,6 +2125,9 @@
     return stCountyCatalog(c).length;
   }
 
+  function stRankedCount() {
+    return stCountyCatalog().filter(function (m) { return m.rank2 != null; }).length;
+  }
   function stFilterCount() {
     var f = S.stf, n = 0;
     ['city', 'grade', 'status', 'priority', 'flag'].forEach(function (k) { if (f[k]) n++; });
@@ -2147,6 +2159,7 @@
       '<div class="r">' + screeningToolBtn(screeningToolUrl(co), 'btn pri st-mapbtn') + '</div></div>' +
       '<div class="card stcard" style="padding:0;overflow:hidden"><div class="toolbar rvtool sttool">' +
       '<input class="search" data-stf="q" placeholder="Search APN, address, site ID, notes" value="' + esc(f.q) + '" inputmode="search">' +
+      '<button type="button" class="chip st-rankchip' + (f.ranked ? ' on' : '') + '" data-st="ranked" aria-pressed="' + (f.ranked ? 'true' : 'false') + '" title="Sites between 2 and 6 acres, ranked by AB 1751 eligibility and financial potential">2-6 ac ranked (' + stRankedCount() + ')</button>' +
       '<div class="seg rvview stviews">' + [['', 'All'], ['ungraded', 'Not graded (' + (st.total - st.graded) + ')'], ['ab', 'A or B (' + (st.by.A + st.by.B) + ')'], ['pursue', 'Pursue and up'], ['screening', 'On Site Screening']].map(function (v) {
         return '<button type="button" data-st="view" data-v="' + v[0] + '" class="' + (f.view === v[0] ? 'on' : '') + '">' + v[1] + '</button>';
       }).join('') + '</div>' +
@@ -2179,6 +2192,7 @@
     h += '<div class="card o1"><div class="ch"><h2>Summary</h2></div>' +
       (r && r.address ? '<div class="muted small" style="margin-bottom:8px">' + esc(r.address) + '</div>' : '') +
       (r ? '<div class="rvchips">' + rvChips(r) + '</div>' : '') +
+      (m.rank2 != null ? '<div style="margin-top:10px"><b>Rank #' + esc(m.rank2) + '</b> of ' + stRankedCount() + ' sites between 2 and 6 acres <span class="muted small">(score ' + esc(Math.round(m.rscore)) + ': eligibility ' + esc(Math.round(Number(r.rank_elig))) + ', financial ' + esc(Math.round(Number(r.rank_fin))) + ')</span><div class="muted small" style="margin-top:4px">' + esc(m.rwhy) + '</div></div>' : '') +
       '</div>';
     if (r && r.flags_text) h += '<div class="card o3"><div class="ch"><h2>Flags and QC</h2></div><div class="rvflag gray"><b>Screening flags on the parcels</b><div>' + esc(r.flags_text) + '</div></div></div>';
     // comments: shared comments table (map + portal)
@@ -2262,6 +2276,7 @@
   document.addEventListener('click', function (e) {
     var b = e.target.closest && e.target.closest('[data-st]'); if (!b) return;
     var a = b.getAttribute('data-st');
+    if (a === 'ranked') { S.stf.ranked = !S.stf.ranked; S.stf.page = 1; render(); return; }
     if (a === 'view') { S.stf.view = b.getAttribute('data-v') || ''; S.stf.page = 1; if (document.getElementById('st-body')) stUpdateBody(); else render(); }
     else if (a === 'filters') {
       S.stFiltersOpen = true;
@@ -2275,7 +2290,7 @@
       if (pg) { pg.classList.remove('st-filters-open'); var btn = pg.querySelector('.st-filters-btn'); if (btn) btn.setAttribute('aria-expanded', 'false'); }
       else render();
     }
-    else if (a === 'clear') { S.stf = { q: '', city: '', grade: '', status: '', priority: '', flag: '', view: S.stf.view || '', page: 1 }; S.stFiltersOpen = false; render(); }
+    else if (a === 'clear') { S.stf = { q: '', city: '', grade: '', status: '', priority: '', flag: '', view: S.stf.view || '', ranked: S.stf.ranked !== false, page: 1 }; S.stFiltersOpen = false; render(); }
     else if (a === 'grade') {
       var cur = stLookup(b); var now = stGet(cur.p, cur.r, 'grade'); var v = b.getAttribute('data-v');
       stApply(b, { grade: now === v ? null : v });
