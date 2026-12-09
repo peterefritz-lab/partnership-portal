@@ -1865,6 +1865,15 @@
   var ST_GTONE = Object.assign({}, RV_GTONE, { D: 'bad' });
   S.stf = S.stf || { q: '', city: '', grade: '', status: '', priority: '', flag: '', view: '', ranked: true, page: 1 };
   if (S.stf.ranked == null) S.stf.ranked = true;
+  // Default for the "2-6 ac ranked" chip, per county: Orange County opens with no acreage filter (Peter, 2026-12-09); others keep ranked on.
+  var ST_RANKED_DEFAULT_OFF = ['orange'];
+  function stRankedDefault(c) { return ST_RANKED_DEFAULT_OFF.indexOf((c && c.slug) || '') < 0; }
+  function stRankedForRoute() {
+    var slug = (stRouteCounty() || {}).slug || 'san-diego';
+    if (S.stRankedBy && Object.prototype.hasOwnProperty.call(S.stRankedBy, slug)) return S.stRankedBy[slug];
+    return stRankedDefault(siteCountyBySlug(slug));
+  }
+  function stRememberRanked() { var slug = (stRouteCounty() || {}).slug || 'san-diego'; S.stRankedBy = S.stRankedBy || {}; S.stRankedBy[slug] = S.stf.ranked !== false; }
 
   function stDigits(a) { return String(a || '').replace(/\D/g, ''); }
   function stApnsOfReview(r) { return (r.apns || []).map(stDigits).filter(function (a) { return a.length >= 7; }); }
@@ -2036,6 +2045,7 @@
   }
   function stFiltered() {
     var f = S.stf, q = String(f.q || '').trim().toLowerCase(), qd = q.replace(/\D/g, '');
+    var ranked = stRankedForRoute();
     return stCountyCatalog().filter(function (m) {
       if (f.city === '_target' ? (m.r ? RV_TARGET.indexOf(m.r.jurisdiction) < 0 : true) : (f.city && ((m.r && m.r.jurisdiction !== f.city) && (m.city !== f.city)))) return false;
       if (f.status && m.status !== f.status) return false;
@@ -2043,7 +2053,7 @@
       if (f.priority && (f.priority === '_none' ? !!m.priority : m.priority !== f.priority)) return false;
       if (f.flag && m.r) { var fl = rvFlagsOf(m.r); if (f.flag === '_none' ? fl.length : fl.indexOf(f.flag) < 0) return false; }
       if (f.flag && !m.r && f.flag !== '_none') return false;
-      if (f.ranked && !q && m.rank2 == null) return false;
+      if (ranked && !q && m.rank2 == null) return false;
       if (f.view === 'ungraded' && m.grade) return false;
       if (f.view === 'ab' && m.grade !== 'A' && m.grade !== 'B') return false;
       if (f.view === 'pursue' && ['Pursue', 'Outreach', 'LOI'].indexOf(m.status) < 0) return false;
@@ -2154,7 +2164,7 @@
     if (!S.rvOn) return '<div class="card"><h2>Not found</h2><p class="muted">This page is not available.</p><a class="btn" href="#/">Back to the dashboard</a></div>';
     if (!S.rvLoaded) { rvLoad(); return '<div class="card muted">Loading sites...</div>'; }
     if (routeObj && routeObj.key) return stDetail(routeObj);
-    var co = stRouteCounty(routeObj), st = stStats(co), f = S.stf, nFilt = stFilterCount();
+    var co = stRouteCounty(routeObj), st = stStats(co), f = Object.assign({}, S.stf, { ranked: stRankedForRoute() }), nFilt = stFilterCount();
     var h = '<div class="stpage' + (S.stFiltersOpen ? ' st-filters-open' : '') + '"><div class="hd sthd"><div><h1>' + esc(co.name) + '</h1>' +
       '<div class="sub">' + st.total.toLocaleString() + ' sites · A ' + st.by.A + ' · B ' + st.by.B + ' · C ' + st.by.C + ' · D ' + (st.by.D || 0) + ' · Pass ' + st.by.Pass + '</div></div>' +
       '<div class="r">' + screeningToolBtn(screeningToolUrl(co), 'btn pri st-mapbtn') + '</div></div>' +
@@ -2277,7 +2287,7 @@
   document.addEventListener('click', function (e) {
     var b = e.target.closest && e.target.closest('[data-st]'); if (!b) return;
     var a = b.getAttribute('data-st');
-    if (a === 'ranked') { S.stf.ranked = !S.stf.ranked; S.stf.page = 1; render(); return; }
+    if (a === 'ranked') { S.stf.ranked = !stRankedForRoute(); stRememberRanked(); S.stf.page = 1; render(); return; }
     if (a === 'view') { S.stf.view = b.getAttribute('data-v') || ''; S.stf.page = 1; if (document.getElementById('st-body')) stUpdateBody(); else render(); }
     else if (a === 'filters') {
       S.stFiltersOpen = true;
