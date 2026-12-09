@@ -698,6 +698,7 @@
       '<div class="r"><button class="btn" data-act="exportCsv">Export CSV</button><button class="btn pri" data-act="toggleAddSite">+ Add site</button></div></div>';
     h += '<div class="tools">' +
       toolCard(CFG.syncMapUrl || screeningToolUrl(), '&#128506;', 'Screening Tool', 'Shared status, notes, flags and comments') +
+      (siteCountyBySlug('orange') ? toolCard(siteCountyBySlug('orange').mapUrl, '&#128506;', 'Orange County Screening Map', 'Inland OC AB 1751 screen · shared status, notes, flags and comments') : '') +
       toolCard(CFG.mapUrl, '&#128506;', 'San Diego County Site Map', String(CFG.mapUrl || '').replace(/^https:\/\//, '')) +
       toolCard(CFG.reviewMapUrl, '&#128221;', 'Review Map (notes, grading, CSV export)', String(CFG.reviewMapUrl || '').replace(/^https:\/\//, '')) + '</div>';
     if (S.addSite) {
