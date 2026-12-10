@@ -1865,9 +1865,8 @@
   var ST_GTONE = Object.assign({}, RV_GTONE, { D: 'bad' });
   S.stf = S.stf || { q: '', city: '', grade: '', status: '', priority: '', flag: '', view: '', ranked: true, page: 1 };
   if (S.stf.ranked == null) S.stf.ranked = true;
-  // Default for the "2-6 ac ranked" chip, per county: Orange County opens with no acreage filter (Peter, 2026-12-09); others keep ranked on.
-  var ST_RANKED_DEFAULT_OFF = ['orange'];
-  function stRankedDefault(c) { return ST_RANKED_DEFAULT_OFF.indexOf((c && c.slug) || '') < 0; }
+  // Default for the "2-6 ac ranked" chip: off for every county, so the list opens unfiltered; the switch stays available (Peter, 2026-12-09).
+  function stRankedDefault(c) { return false; }
   function stRankedForRoute() {
     var slug = (stRouteCounty() || {}).slug || 'san-diego';
     if (S.stRankedBy && Object.prototype.hasOwnProperty.call(S.stRankedBy, slug)) return S.stRankedBy[slug];
