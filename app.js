@@ -2162,6 +2162,13 @@
       stSel('flag', 'All flags', [['zoning', 'Zoning review'], ['slope', 'Steep slope'], ['qc', 'QC note'], ['owner', 'Owner type'], ['_none', 'No flags']]) +
       '<button type="button" class="btn sm link" data-st="clear">Clear filters</button>';
   }
+  // Links to every county's screening map, shown on the Sites page (the Screening-page cards are only reachable for non-review members).
+  function screeningMapsStrip() {
+    var items = [['San Diego', CFG.syncMapUrl || screeningToolUrl()], ['Orange County', (siteCountyBySlug('orange') || {}).mapUrl], ['Bay Area', (siteCountyBySlug('san-mateo') || {}).mapUrl],
+      ['Contra Costa', (siteCountyBySlug('contra-costa') || {}).mapUrl], ['Riverside', (siteCountyBySlug('riverside') || {}).mapUrl]].filter(function (x) { return x[1]; });
+    return '<div class="st-maplinks muted small" style="display:flex;gap:6px 12px;flex-wrap:wrap;align-items:center;margin:-4px 2px 10px"><span>Screening maps:</span>' +
+      items.map(function (x) { return '<a href="' + esc(x[1]) + '" target="_blank" rel="noopener noreferrer">' + esc(x[0]) + ' map</a>'; }).join('') + '</div>';
+  }
   function vSites(routeObj) {
     if (!S.rvOn) return '<div class="card"><h2>Not found</h2><p class="muted">This page is not available.</p><a class="btn" href="#/">Back to the dashboard</a></div>';
     if (!S.rvLoaded) { rvLoad(); return '<div class="card muted">Loading sites...</div>'; }
@@ -2169,7 +2176,7 @@
     var co = stRouteCounty(routeObj), st = stStats(co), f = Object.assign({}, S.stf, { ranked: stRankedForRoute() }), nFilt = stFilterCount();
     var h = '<div class="stpage' + (S.stFiltersOpen ? ' st-filters-open' : '') + '"><div class="hd sthd"><div><h1>' + esc(co.name) + '</h1>' +
       '<div class="sub">' + st.total.toLocaleString() + ' sites · A ' + st.by.A + ' · B ' + st.by.B + ' · C ' + st.by.C + ' · D ' + (st.by.D || 0) + ' · Pass ' + st.by.Pass + '</div></div>' +
-      '<div class="r">' + screeningToolBtn(screeningToolUrl(co), 'btn pri st-mapbtn') + '</div></div>' +
+      '<div class="r">' + screeningToolBtn(screeningToolUrl(co), 'btn pri st-mapbtn') + '</div></div>' + screeningMapsStrip() +
       '<div class="card stcard" style="padding:0;overflow:hidden"><div class="toolbar rvtool sttool">' +
       '<input class="search" data-stf="q" placeholder="Search APN, address, site ID, notes" value="' + esc(f.q) + '" inputmode="search">' +
       '<button type="button" class="chip st-rankchip' + (f.ranked ? ' on' : '') + '" data-st="ranked" aria-pressed="' + (f.ranked ? 'true' : 'false') + '" title="Sites between 2 and 6 acres, ranked by AB 1751 eligibility and financial potential">2-6 ac ranked (' + stRankedCount() + ')</button>' +
