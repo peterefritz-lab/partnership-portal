@@ -699,6 +699,7 @@
     h += '<div class="tools">' +
       toolCard(CFG.syncMapUrl || screeningToolUrl(), '&#128506;', 'Screening Tool', 'Shared status, notes, flags and comments') +
       (siteCountyBySlug('orange') ? toolCard(siteCountyBySlug('orange').mapUrl, '&#128506;', 'Orange County Screening Map', 'Inland OC AB 1751 screen · shared status, notes, flags and comments') : '') +
+      (siteCountyBySlug('san-mateo') ? toolCard(siteCountyBySlug('san-mateo').mapUrl, '&#128506;', 'Bay Area Screening Map', 'San Mateo + Santa Clara AB 1751 screen · shared status, notes, flags and comments') : '') +
       toolCard(CFG.mapUrl, '&#128506;', 'San Diego County Site Map', String(CFG.mapUrl || '').replace(/^https:\/\//, '')) +
       toolCard(CFG.reviewMapUrl, '&#128221;', 'Review Map (notes, grading, CSV export)', String(CFG.reviewMapUrl || '').replace(/^https:\/\//, '')) + '</div>';
     if (S.addSite) {
@@ -706,7 +707,7 @@
         '<label class="field"><span>Site ID (required, e.g. S40)</span><input class="txt" data-ns="code"></label>' +
         '<label class="field"><span>Jurisdiction</span><input class="txt" data-ns="jurisdiction"></label>' +
         '<label class="field"><span>APN(s), comma separated</span><input class="txt" data-ns="apns" placeholder="e.g. 183-131-23, 183-131-24"></label>' +
-        '<label class="field"><span>County</span><select class="txt" data-ns="county"><option>San Diego</option><option>Orange</option><option>Other</option></select></label>' +
+        '<label class="field"><span>County</span><select class="txt" data-ns="county"><option>San Diego</option><option>Orange</option><option>San Mateo</option><option>Santa Clara</option><option>Other</option></select></label>' +
         '<label class="field"><span>Acres</span><input class="txt" data-ns="acres" inputmode="decimal"></label>' +
         '<label class="field"><span>Est. units</span><input class="txt" data-ns="est_units" inputmode="numeric"></label>' +
         '</div><div style="margin-top:10px"><button class="btn pri" data-act="createSite">Add site</button></div></div>';

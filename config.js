@@ -8,6 +8,8 @@ window.PORTAL_CONFIG = {
   // Sites counties: the first entry is the default. Each county has its own screening map.
   siteCounties: [
     { slug: "san-diego", name: "San Diego County", mapUrl: "https://peterefritz-lab.github.io/sd-site-map/sync/" },
-    { slug: "orange", name: "Orange County", mapUrl: "https://peterefritz-lab.github.io/sd-site-map/oc/" }
+    { slug: "orange", name: "Orange County", mapUrl: "https://peterefritz-lab.github.io/sd-site-map/oc/" },
+    { slug: "san-mateo", name: "San Mateo County", mapUrl: "https://peterefritz-lab.github.io/sd-site-map/bay/" },
+    { slug: "santa-clara", name: "Santa Clara County", mapUrl: "https://peterefritz-lab.github.io/sd-site-map/bay/" }
   ]
 };
