@@ -11,6 +11,7 @@ window.PORTAL_CONFIG = {
     { slug: "orange", name: "Orange County", mapUrl: "https://peterefritz-lab.github.io/sd-site-map/oc/" },
     { slug: "san-mateo", name: "San Mateo County", mapUrl: "https://peterefritz-lab.github.io/sd-site-map/bay/" },
     { slug: "santa-clara", name: "Santa Clara County", mapUrl: "https://peterefritz-lab.github.io/sd-site-map/bay/" },
-    { slug: "contra-costa", name: "Contra Costa County", mapUrl: "https://peterefritz-lab.github.io/sd-site-map/cc/" }
+    { slug: "contra-costa", name: "Contra Costa County", mapUrl: "https://peterefritz-lab.github.io/sd-site-map/cc/" },
+    { slug: "riverside", name: "Riverside County", mapUrl: "https://peterefritz-lab.github.io/sd-site-map/riverside/" }
   ]
 };
