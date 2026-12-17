@@ -356,6 +356,7 @@
       case 'partnership': return { v: 'partnership' };
       case 'sites': {
         var def = defaultSiteCounty();
+        if (p[1] === 'review') return { v: 'sites', review: true };
         if (!p[1]) return stRedirectSites(null, null, def && def.slug);
         if (siteCountyBySlug(p[1])) {
           if (p[2] === 'portal') return { v: 'sites', county: p[1], kind: 'portal', key: p[3] || null };
@@ -837,7 +838,7 @@
       '<small>Deals</small>' + deals.map(function (d) { return nav('#/deal/' + encodeURIComponent(d.slug), d.name, r.v === 'deal' && r.slug === d.slug); }).join('') +
       '<button class="add" data-act="addDeal">+ Add deal</button>' +
       (S.rvOn
-        ? ('<small>Sites</small>' + SITE_COUNTIES.map(function (c) {
+        ? ('<small>Sites</small>' + nav('#/sites/review', 'Site Review', r.v === 'sites' && !!r.review) + SITE_COUNTIES.map(function (c) {
             return nav(siteCountyHref(c), c.name, r.v === 'sites' && r.county === c.slug, (typeof stNavCount === 'function' ? stNavCount(c) : null));
           }).join(''))
         : ('<small>Screening</small>' + nav('#/screening', 'Site screening', r.v === 'screening', activeSites().length))) +
@@ -854,7 +855,7 @@
 
   function isEditing() {
     var a = document.activeElement;
-    return !!(a && root.contains(a) && (a.tagName === 'TEXTAREA' || (a.tagName === 'INPUT' && !/checkbox|date/.test(a.type))) && !a.hasAttribute('data-filter') && !a.hasAttribute('data-gsearch') && !a.hasAttribute('data-ddf') && !a.hasAttribute('data-ddqf') && !a.hasAttribute('data-ddcf') && !a.hasAttribute('data-stf'));
+    return !!(a && root.contains(a) && (a.tagName === 'TEXTAREA' || (a.tagName === 'INPUT' && !/checkbox|date/.test(a.type))) && !a.hasAttribute('data-filter') && !a.hasAttribute('data-gsearch') && !a.hasAttribute('data-ddf') && !a.hasAttribute('data-ddqf') && !a.hasAttribute('data-ddcf') && !a.hasAttribute('data-stf') && a.getAttribute('data-sr') !== 'q');
   }
   function render() {
     if (S.me && S.loaded && isEditing()) { pending = true; return; }
@@ -2167,11 +2168,13 @@
     var items = [['San Diego', CFG.syncMapUrl || screeningToolUrl()], ['Orange County', (siteCountyBySlug('orange') || {}).mapUrl], ['Bay Area', (siteCountyBySlug('san-mateo') || {}).mapUrl],
       ['Contra Costa', (siteCountyBySlug('contra-costa') || {}).mapUrl], ['Riverside', (siteCountyBySlug('riverside') || {}).mapUrl]].filter(function (x) { return x[1]; });
     return '<div class="st-maplinks muted small" style="display:flex;gap:6px 12px;flex-wrap:wrap;align-items:center;margin:-4px 2px 10px"><span>Screening maps:</span>' +
-      items.map(function (x) { return '<a href="' + esc(x[1]) + '" target="_blank" rel="noopener noreferrer">' + esc(x[0]) + ' map</a>'; }).join('') + '</div>';
+      items.map(function (x) { return '<a href="' + esc(x[1]) + '" target="_blank" rel="noopener noreferrer">' + esc(x[0]) + ' map</a>'; }).join('') +
+      '<a class="btn sm pri" href="#/sites/review" style="margin-left:auto">Site Review board (Peter &amp; Brad) &#8594;</a>' + '</div>';
   }
   function vSites(routeObj) {
     if (!S.rvOn) return '<div class="card"><h2>Not found</h2><p class="muted">This page is not available.</p><a class="btn" href="#/">Back to the dashboard</a></div>';
     if (!S.rvLoaded) { rvLoad(); return '<div class="card muted">Loading sites...</div>'; }
+    if (routeObj && routeObj.review) return window.SiteReview ? window.SiteReview.view() : '<div class="card muted">Site Review is not available.</div>';
     if (routeObj && routeObj.key) return stDetail(routeObj);
     var co = stRouteCounty(routeObj), st = stStats(co), f = Object.assign({}, S.stf, { ranked: stRankedForRoute() }), nFilt = stFilterCount();
     var h = '<div class="stpage' + (S.stFiltersOpen ? ' st-filters-open' : '') + '"><div class="hd sthd"><div><h1>' + esc(co.name) + '</h1>' +
@@ -3114,4 +3117,6 @@
     if (add && add.getAttribute('data-dd') === 'addTmpl') ddAddTmplItem(add.getAttribute('data-tid'));
     else if (add) ddAddDealItem(add.getAttribute('data-clid'));
   });
+  // Site Review bridge (site-review.js)
+  window.__portal = { sb: sb, S: S, render: function () { render(); } };
 })();
