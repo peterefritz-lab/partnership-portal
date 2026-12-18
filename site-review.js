@@ -211,6 +211,78 @@
     if (!o || o.value == null || o.value === '') return '';
     return '<div class="sr-ovr">screen said ' + esc(screenVal == null || screenVal === '' ? 'n/a' : screenVal) + ' · changed by ' + esc(o.updated_by || '?') + ' ' + fmtTs(o.updated_at) + '</div>';
   }
+
+  /* ---------- Why a check is flagged (AA-21, 2026-12-18): specific screen reason per flagged criterion, from map_data 'portal_reasons' ---------- */
+  var WHY = null, whyWait = null;
+  var CN_CRIT = {
+    OC: ['zoning', 'min_density', 'sb79', 'lot_size', 'he_lower', 'existing_housing', 'wetlands', 'fire', 'hazardous', 'flood_sfha', 'floodway', 'nccp', 'historic', 'coastal', 'slope_3dep', 'airport'],
+    BAY: ['zoning', 'min_density', 'sb79', 'urban_infill', 'lot_size', 'he_lower', 'existing_housing', 'wetlands', 'fire', 'hazardous', 'flood_sfha', 'floodway', 'nccp', 'historic', 'sewer', 'coastal', 'bcdc', 'airport'],
+    CC: ['zoning', 'min_density', 'sb79', 'mobilehome', 'urban_infill', 'lot_size', 'he_lower', 'existing_housing', 'farmland', 'wetlands', 'fire', 'hazardous', 'fault', 'flood_sfha', 'floodway', 'nccp', 'habitat', 'easement', 'historic', 'water', 'sewer', 'coastal', 'bcdc', 'remnant', 'site_check', 'manual_history', 'slope_3dep', 'airport'],
+    RV: ['zoning', 'min_density', 'sb79', 'lot_size', 'he_lower', 'existing_housing', 'farmland', 'wetlands', 'fire', 'hazardous', 'fault', 'flood_sfha', 'floodway', 'nccp', 'habitat', 'historic', 'water', 'sewer', 'slope_3dep', 'airport']
+  };
+  function loadWhy() {
+    if (WHY) return Promise.resolve(WHY);
+    if (whyWait) return whyWait;
+    whyWait = (async function () {
+      try {
+        var parts = [], i = 0;
+        for (;;) {
+          var q = await sb.from('map_data').select('part,data').eq('dataset', 'portal_reasons').order('part').range(i, i + 4);
+          if (q.error) throw q.error;
+          parts = parts.concat(q.data || []);
+          if (!q.data || q.data.length < 5) break;
+          i += 5;
+        }
+        if (!parts.length) return null;
+        var bin = atob(parts.map(function (p) { return p.data; }).join('')), u = new Uint8Array(bin.length);
+        for (var k = 0; k < bin.length; k++) u[k] = bin.charCodeAt(k);
+        WHY = JSON.parse(await new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream('gzip'))).text());
+      } catch (e) { console.warn('portal reasons', e); return null; }
+      fillWhy();
+      return WHY;
+    })();
+    return whyWait;
+  }
+  function critName(market, i) {
+    var keys = market === 'SD' ? SD_CRIT : CN_CRIT[market];
+    return keys && keys[i] ? keys[i].replace(/_/g, ' ') : 'check ' + (i + 1);
+  }
+  function whyHtml(r, compact) {
+    if (!WHY) return '<span class="muted small">Loading reasons...</span>';
+    var w = WHY[r.site_id], code = r.screen_checks || '';
+    var out = [];
+    for (var i = 0; i < code.length; i++) {
+      var ch = code.charAt(i); if (ch !== 'F' && ch !== 'X') continue;
+      if (compact && i !== 0) continue;
+      var items = w && w[String(i)];
+      var nm = critName(r.market, i);
+      if (!items || !items.length) { if (!compact) out.push('<div><b>' + esc(nm) + ' ' + (ch === 'X' ? 'FAIL' : 'FLAG') + ':</b> <span class="muted">reason detail not recorded</span></div>'); continue; }
+      items.forEach(function (it) {
+        var who = it[1] && it[1].length ? ' <span class="muted small">(' + esc(it[1].join(', ')) + ')</span>' : '';
+        out.push('<div><b>' + esc(nm) + ' ' + (ch === 'X' ? 'FAIL' : 'FLAG') + ':</b> ' + esc(it[0]) + who + '</div>');
+      });
+    }
+    if (compact && !out.length) return '';
+    return out.join('') || '<span class="muted small">No flagged checks.</span>';
+  }
+  function fillWhy() {
+    Array.prototype.forEach.call(document.querySelectorAll('.sr-why[data-why]'), function (el) {
+      var r = SR.rows[el.getAttribute('data-why')]; if (!r) return;
+      el.innerHTML = whyHtml(r, el.getAttribute('data-compact') === '1');
+      if (el.getAttribute('data-compact') === '1' && !el.innerHTML) el.style.display = 'none';
+    });
+  }
+  if (typeof MutationObserver !== 'undefined') {
+    var whyT = null;
+    new MutationObserver(function () {
+      if (whyT) return;
+      whyT = setTimeout(function () {
+        whyT = null;
+        if (!document.querySelector('.sr-why[data-why]')) return;
+        if (WHY) fillWhy(); else loadWhy();
+      }, 50);
+    }).observe(document.body, { childList: true, subtree: true });
+  }
   function critRows(r) {
     var code = r.screen_checks || '';
     var keys = r.market === 'SD' ? SD_CRIT : null;
@@ -231,7 +303,7 @@
       ['', 'Eligible', 'Eligible w/ flags', 'Likely ineligible', 'Excluded'].map(function (v) { var cur = eo ? eo.value : ''; return '<option value="' + v + '"' + (v === cur ? ' selected' : '') + '>' + (v || '(screen: ' + esc(screenElig || 'n/a') + ')') + '</option>'; }).join('') + '</select>' + ovrLine(sid, 'eligibility', screenElig) + '</div>' +
       '<div class="sr-f"><label>Score</label><input type="number" step="0.1" data-sr="ovr" data-id="' + esc(sid) + '" data-f="score" data-screen="' + esc(r.screen_score) + '" value="' + esc(so ? so.value : '') + '" placeholder="screen: ' + esc(r.screen_score) + '">' + ovrLine(sid, 'score', r.screen_score) + '</div>' +
       '<div class="sr-f"><label>Rank</label><input type="number" step="1" data-sr="ovr" data-id="' + esc(sid) + '" data-f="rank" data-screen="' + esc(r.rank == null ? '' : r.rank) + '" value="' + esc(ro ? ro.value : '') + '" placeholder="screen: ' + esc(r.rank == null ? 'excluded' : r.rank) + '">' + ovrLine(sid, 'rank', r.rank == null ? 'excluded' : r.rank) + '</div>' +
-      '</div><div><b>Per-criterion checks</b>' + critRows(r) + '</div>' +
+      '</div><div><b>Per-criterion checks</b>' + critRows(r) + '<div class="sr-why" data-why="' + esc(sid) + '" style="margin-top:4px;font-size:12px"><b>Why flagged</b>' + '</div></div>' +
       '<div><b>History</b><div class="sr-audit" data-audit="' + esc(sid) + '">' + (aud ? auditHtml(aud) : '<span class="muted small">Loading...</span>') + '</div>' +
       '<div class="muted small">APN(s): ' + esc(r.apns || '') + (r.address ? ' · ' + esc(r.address) : '') + (r.zoning ? ' · Zone ' + esc(r.zoning) : '') + '</div></div></div></div>';
   }
@@ -262,6 +334,7 @@
       '<a class="btn sm pri sr-map" target="_blank" rel="noopener" href="' + esc(mapUrl(r)) + '">Open on map &#8599;</a></div>' +
       (r.address ? '<div class="muted small">' + esc(r.address) + '</div>' : '') +
       '<div class="sr-flags">' + esc(r.key_flags || 'none') + '</div>' +
+      ((r.screen_checks || '').charAt(0) !== 'P' && (r.screen_checks || '').charAt(0) !== 'N' && r.screen_checks ? '<div class="sr-why sr-why-card muted small" data-why="' + esc(sid) + '" data-compact="1"></div>' : '') +
       (ex ? '<div class="sr-reason"><b>Excluded:</b> ' + esc(r.excl_reason || '') + '</div>' : '') +
       '<div class="sr-owner muted small">Landowner: ' + esc(r.owner || 'not in free data (see map popup)') + '</div>' +
       '<div class="sr-edit"><label title="' + esc(call ? CALL_TIP[call] || '' : 'Pursue: going after it. Check: needs an answer first. Pass: not for us.') + '">Call <select data-sr="call" data-id="' + esc(sid) + '" class="' + (call ? 'sr-call-' + call.toLowerCase() : '') + '"><option value="">-</option>' + CALLS.map(function (c) { return '<option value="' + c + '" title="' + esc(CALL_TIP[c]) + '"' + (call === c ? ' selected' : '') + '>' + c + '</option>'; }).join('') + '</select></label>' +
