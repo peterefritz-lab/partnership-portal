@@ -626,3 +626,8 @@ table.t.st-table td.st-rank{text-align:center;min-width:44px;line-height:1.2}
  .sr-title .sr-map{margin-left:0}
  .sr-notes{grid-template-columns:1fr}
 }
+
+/* Clean eligible first (Dec 17, 2026) */
+.sr-divider{display:flex;gap:8px;align-items:baseline;margin:14px 0 8px;padding:6px 10px;border-left:5px solid #16a34a;background:#f0fdf4;border-radius:6px;font-size:14px}
+.sr-divider.sr-div-1{border-left-color:#eab308;background:#fefce8}.sr-divider.sr-div-2{border-left-color:#9ca3af;background:#f3f4f6}
+.sr-rank .sr-screen{display:block;font-weight:400;font-size:11px;color:var(--tx2);margin-top:2px;line-height:1.2}
