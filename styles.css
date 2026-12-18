@@ -605,3 +605,24 @@ table.t.st-table td.st-rank{text-align:center;min-width:44px;line-height:1.2}
 .sr-pager{display:flex;gap:10px;align-items:center;justify-content:center;margin:10px 0 30px}
 .sr-status.err{color:var(--bad)}
 @media (max-width:900px){.sr-ag-grid,.sr-panels,.sr-dgrid,.sr-notes{grid-template-columns:1fr}.sr-rank{width:38px;font-size:15px}}
+
+/* County-by-county grading (Dec 17, 2026) */
+.sr-ctabs{display:flex;gap:6px;flex-wrap:wrap}.sr-ctabs a{display:inline-block;padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:#fff;font-weight:600;text-decoration:none}
+.sr-ctabs a.on{background:var(--acc);color:#fff;border-color:var(--acc)}.sr-ctabs a.sr-roll{margin-left:auto}
+.sr-card.sr-pursue{border-left-color:#16a34a;background:#f0fdf4}.sr-card.sr-pass{border-left-color:#dc2626;background:#fef2f2}.sr-card.sr-check{border-left-color:#eab308;background:#fefce8}
+.sr-progress{padding:10px 12px;margin-bottom:10px}.sr-prog-line{display:flex;gap:12px;align-items:baseline;flex-wrap:wrap}.sr-prog-line b{font-size:17px}
+.sr-bar{height:6px;background:var(--line2,#e5e7eb);border-radius:4px;margin:6px 0;overflow:hidden}.sr-bar div{height:100%;background:var(--acc)}
+.sr-prog-nav{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:4px}
+.sr-pin{border:1px solid var(--line);border-radius:6px;padding:3px 8px;cursor:pointer;background:#fff}.sr-pin.on{background:#fef9c3;border-color:#eab308}
+.sr-stage-off{opacity:.7}
+.sr-legacy{margin:10px 0 30px}.sr-legacy summary{cursor:pointer;font-weight:600}.sr-leg{border-top:1px solid var(--line2);padding:6px 0;font-size:13px}
+.sr-county{white-space:nowrap}
+@media (max-width:640px){
+ .sr-ctabs a.sr-roll{margin-left:0}
+ .sr-card{padding:8px}.sr-rank{width:30px;font-size:14px}
+ .sr-edit{gap:8px}.sr-edit label{font-size:13px}
+ .sr-edit select,.sr-notes textarea,.sr-filters select,.sr-filters input{font-size:16px;min-height:36px}
+ .sr-filters input[type=search]{min-width:0;width:100%}
+ .sr-title .sr-map{margin-left:0}
+ .sr-notes{grid-template-columns:1fr}
+}

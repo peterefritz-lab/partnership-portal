@@ -13,7 +13,28 @@
     market: 'SD', q: '', city: '', call: '', excl: false, view: 'board', page: 1, size: 50, sort: 'rank', open: {}, tab: 'board', status: '' };
   var SD_CRIT = ['zoning', 'min_density', 'sb79', 'mobilehome', 'urban_infill', 'lot_size', 'he_lower', 'existing_housing', 'farmland', 'wetlands', 'fire', 'hazardous', 'fault', 'flood_sfha', 'floodway', 'nccp', 'habitat', 'easement', 'historic', 'water', 'sewer', 'coastal', 'remnant', 'site_check', 'manual_history', 'airport'];
   var CN = { P: 'PASS', F: 'FLAG', X: 'FAIL', N: 'NOT CHECKED' };
-  var CALLS = ['Keep', 'Dig', 'Kill'];
+  var CALLS = ['Pursue', 'Check', 'Pass'];
+  var OLD_CALL = { Keep: 'Pursue', Dig: 'Check', Kill: 'Pass' };
+  function normCall(c) { return c ? (OLD_CALL[c] || c) : null; }
+  var CALL_TIP = { Pursue: 'Pursue: we are going after this site', Check: 'Check: needs an answer before we decide', Pass: 'Pass: not for us' };
+  var PRIOS = ['High', 'Medium', 'Low'], PRIO_LBL = { High: 'High', Medium: 'Med', Low: 'Low' };
+  var STAGES = ['Reviewing', 'Owner contacted', 'In talks', 'LOI', 'Dead'];
+  // County pages, in meeting order. Bay Area = San Mateo + Santa Clara county pages.
+  var COUNTIES = [
+    { slug: 'san-diego', name: 'San Diego County', short: 'San Diego', group: 'SD', test: function (r) { return r.market === 'SD'; } },
+    { slug: 'riverside', name: 'Riverside County', short: 'Riverside', group: 'RV', test: function (r) { return r.market === 'RV'; } },
+    { slug: 'orange', name: 'Orange County', short: 'Orange', group: 'OC', test: function (r) { return r.market === 'OC'; } },
+    { slug: 'san-mateo', name: 'San Mateo County', short: 'San Mateo', group: 'BAY', test: function (r) { return r.market === 'BAY' && r.county === 'San Mateo'; } },
+    { slug: 'santa-clara', name: 'Santa Clara County', short: 'Santa Clara', group: 'BAY', test: function (r) { return r.market === 'BAY' && r.county === 'Santa Clara'; } },
+    { slug: 'contra-costa', name: 'Contra Costa County', short: 'Contra Costa', group: 'CC', test: function (r) { return r.market === 'CC'; } }
+  ];
+  function countyOf(slug) { return COUNTIES.filter(function (c) { return c.slug === slug; })[0] || COUNTIES[0]; }
+  function countyLabel(r) { return r.county ? r.county + ' County' : (MAPS[r.map_path] || r.market); }
+  function hasScore(sid) { var s = SR.scores[sid] || {}; return Object.keys(s).some(function (k) { return s[k] != null; }); }
+  function isGraded(r) { return !!(r.call || hasScore(r.site_id)); }
+  function byScore(a, b) { return (parseFloat(effScore(b)) || 0) - (parseFloat(effScore(a)) || 0) || String(a.site_id).localeCompare(String(b.site_id)); }
+  SR.market = 'ALL'; SR.showUngraded = false; SR.cpage = {}; SR.cexcl = {};
+  SR.legacy = { sites: [], review: [] };
 
   async function all(table, order) {
     var out = [], i = 0, step = 1000;
@@ -31,7 +52,9 @@
     if (SR.loading || (SR.loaded && !force)) return;
     SR.loading = true;
     try {
-      var r = await Promise.all([all('site_review_board', 'site_id'), all('site_review_scores'), all('site_review_overrides'), all('site_review_criteria', 'pos'), all('site_review_decisions', 'pos')]);
+      var r = await Promise.all([all('site_review_board', 'site_id'), all('site_review_scores'), all('site_review_overrides'), all('site_review_criteria', 'pos'), all('site_review_decisions', 'pos'),
+        sb.from('sites').select('id,code,county,jurisdiction,map_site_id,apn_text,notes,grade,priority,status,owner,flagged,flag_note,archived_at'), sb.from('site_parcels').select('site_id,apn')]);
+      SR.legacy = { sites: (r[5] && r[5].data) || [], parcels: (r[6] && r[6].data) || [] };
       SR.rows = {}; r[0].forEach(function (x) { SR.rows[x.site_id] = x; });
       SR.scores = {}; r[1].forEach(function (x) { (SR.scores[x.site_id] = SR.scores[x.site_id] || {})[x.member] = x.score; });
       SR.ovr = {}; r[2].forEach(function (x) { (SR.ovr[x.site_id] = SR.ovr[x.site_id] || {})[x.field] = x; });
@@ -68,19 +91,20 @@
     else { clearTimeout(rtTimer); rtTimer = setTimeout(function () { SR.loaded = false; load(true); }, 300); return; }
     scheduleRender();
   }
+  function onReviewPages() { return /^#\/sites\/(review|san-diego|riverside|orange|san-mateo|santa-clara|contra-costa)\/?($|\?)/.test(location.hash || ''); }
   function scheduleRender() {
     clearTimeout(rtTimer);
     rtTimer = setTimeout(function () {
       var a = document.activeElement;
       if (a && a.closest && a.closest('.sr-wrap') && /INPUT|TEXTAREA|SELECT/.test(a.tagName)) { SR.pendingRender = true; return; }
-      if (location.hash.indexOf('#/sites/review') === 0) P.render();
+      if (onReviewPages()) P.render();
     }, 150);
   }
   document.addEventListener('focusout', function () {
     if (SR.pendingRender) setTimeout(function () {
       var a = document.activeElement;
       if (a && a.closest && a.closest('.sr-wrap') && /INPUT|TEXTAREA|SELECT/.test(a.tagName)) return;
-      SR.pendingRender = false; if (location.hash.indexOf('#/sites/review') === 0) P.render();
+      SR.pendingRender = false; if (onReviewPages()) P.render();
     }, 50);
   });
 
@@ -103,15 +127,16 @@
   function filtered() {
     var rows = Object.keys(SR.rows).map(function (k) { return SR.rows[k]; });
     rows = rows.filter(function (r) {
+      if (SR.view === 'board' && !SR.showUngraded && !isGraded(r)) return false;
       if (SR.market === 'SD') { if (r.market !== 'SD') return false; }
       else if (SR.market === 'TOP20') { if (!(r.market !== 'SD' || ['C14483', 'O11974-52522', 'O12066-52948', 'O11944-52407'].indexOf(r.site_id) >= 0)) return false; }
       else if (SR.market !== 'ALL') { if (r.market !== SR.market) return false; }
       var ex = r.bucket === 'Excluded';
-      if (SR.view === 'shortlist') { if (r.call !== 'Keep' && !r.shortlisted) return false; }
+      if (SR.view === 'shortlist') { if (normCall(r.call) !== 'Pursue') return false; }
       else if (SR.view === 'excluded') { if (!ex) return false; }
       else if (ex && !SR.excl) return false;
       if (SR.city && r.city !== SR.city) return false;
-      if (SR.call === '_none') { if (r.call) return false; } else if (SR.call && r.call !== SR.call) return false;
+      if (SR.call === '_none') { if (r.call) return false; } else if (SR.call && normCall(r.call) !== SR.call) return false;
       if (SR.q) {
         var q = SR.q.toLowerCase();
         var hay = [r.site_id, r.city, r.address, r.apns, r.owner, r.key_flags, r.notes, r.zoning].join(' ').toLowerCase();
@@ -120,10 +145,12 @@
       return true;
     });
     rows.sort(function (a, b) {
+      if (SR.view === 'shortlist') return (avg(b.site_id) == null ? -1 : avg(b.site_id)) - (avg(a.site_id) == null ? -1 : avg(a.site_id)) || byScore(a, b);
       if (SR.sort === 'score') return (parseFloat(effScore(b)) || 0) - (parseFloat(effScore(a)) || 0);
       if (SR.sort === 'avg') return (avg(b.site_id) || 0) - (avg(a.site_id) || 0) || effRank(a) - effRank(b);
       if (SR.sort === 'city') return String(a.city).localeCompare(String(b.city)) || effRank(a) - effRank(b);
-      if (SR.sort === 'call') { var o = { Keep: 0, Dig: 1, Kill: 2 }; return (a.call ? o[a.call] : 3) - (b.call ? o[b.call] : 3) || effRank(a) - effRank(b); }
+      if (SR.sort === 'call') { var o = { Pursue: 0, Check: 1, Pass: 2 }; var ca = normCall(a.call), cb = normCall(b.call); return (ca ? o[ca] : 3) - (cb ? o[cb] : 3) || effRank(a) - effRank(b); }
+      if (SR.sort === 'rank' && (SR.market === 'ALL' || SR.market === 'TOP20')) return byScore(a, b);
       var ax = a.bucket === 'Excluded', bx = b.bucket === 'Excluded';
       if (ax !== bx) return ax ? 1 : -1;
       if (ax) return (b.screen_score || 0) - (a.screen_score || 0);
@@ -134,22 +161,24 @@
   }
 
   // ---------- rendering ----------
-  function tabs(active) {
-    var co = '#/sites/san-diego';
-    return '<div class="sr-tabs seg"><a href="' + co + '" class="">Sites list</a><a href="#/sites/review" class="on">Site Review (Peter &amp; Brad)</a></div>';
+  function tabs(activeSlug) {
+    return '<div class="sr-tabs sr-ctabs">' + COUNTIES.map(function (c, i) {
+      return '<a href="#/sites/' + c.slug + '" class="' + (c.slug === activeSlug ? 'on' : '') + '">' + esc(c.short) + '</a>';
+    }).join('') + '<a href="#/sites/review" class="sr-roll' + (activeSlug === 'review' ? ' on' : '') + '">Site Review: all graded sites</a></div>';
   }
   window.SiteReviewTabs = function () {
-    return '<div class="sr-tabs"><a href="#/sites/review">Open Site Review board (Peter &amp; Brad) &#8594;</a></div>';
+    return '<div class="sr-tabs"><a href="#/sites/review">Site Review: all graded sites &#8594;</a></div>';
   };
   function agenda() {
+    var links = function (slug, label) { return '<a href="#/sites/' + slug + '">' + label + '</a>'; };
     return '<div class="card sr-agenda"><div class="sr-ag-grid"><div><b>60-minute agenda</b><ol>' +
-      '<li><b>10 min</b> Agree on criteria and weights (Criteria panel).</li>' +
-      '<li><b>35 min</b> Triage sites, about 2 min each: Kill, Keep or Dig.</li>' +
-      '<li><b>10 min</b> Score the Keeps (each of you 1-5).</li>' +
-      '<li><b>5 min</b> Policy calls (Open decisions) and shortlist.</li></ol></div>' +
+      '<li><b>10 min</b> Agree on criteria and weights (Criteria &amp; decisions).</li>' +
+      '<li><b>35 min</b> Grade county by county, best ranked first: ' + links('san-diego', 'San Diego') + ' first, then ' + links('riverside', 'Riverside') + ', ' + links('orange', 'OC') + ', ' + links('san-mateo', 'Bay Area') + ' and ' + links('contra-costa', 'Contra Costa') + '. Set Pursue, Check or Pass on each site.</li>' +
+      '<li><b>10 min</b> Score the Pursues (each of you 1-5).</li>' +
+      '<li><b>5 min</b> Policy calls (Open decisions), then look over all graded sites here and the Shortlist of Pursue sites.</li></ol></div>' +
       '<div><b>How to</b><ol><li>Screen 1: keep the screening map open. Click <b>Open on map</b> to see the site, its checks and owner.</li>' +
-      '<li>Screen 2: this page. Set the call, your score, notes and next step. Everything saves by itself and syncs with the map.</li>' +
-      '<li>Keeps collect in the Shortlist view. Screening values can be overridden; the screen value stays visible.</li></ol></div></div></div>';
+      '<li>Screen 2: grade on each county page. Set the call, your score, notes and next step. Pursue sites also get a stage and an owner. Everything saves by itself and syncs with the map.</li>' +
+      '<li>Every graded site shows up here, ranked across all counties. The Shortlist view lists every Pursue site, ranked by average score. Screening values can be overridden; the screen value stays visible.</li></ol></div></div></div>';
   }
   function scoreSel(sid, member) {
     var cur = (SR.scores[sid] || {})[member], mine = member === me();
@@ -181,16 +210,13 @@
       ['', 'Eligible', 'Eligible w/ flags', 'Likely ineligible', 'Excluded'].map(function (v) { var cur = eo ? eo.value : ''; return '<option value="' + v + '"' + (v === cur ? ' selected' : '') + '>' + (v || '(screen: ' + esc(screenElig || 'n/a') + ')') + '</option>'; }).join('') + '</select>' + ovrLine(sid, 'eligibility', screenElig) + '</div>' +
       '<div class="sr-f"><label>Score</label><input type="number" step="0.1" data-sr="ovr" data-id="' + esc(sid) + '" data-f="score" data-screen="' + esc(r.screen_score) + '" value="' + esc(so ? so.value : '') + '" placeholder="screen: ' + esc(r.screen_score) + '">' + ovrLine(sid, 'score', r.screen_score) + '</div>' +
       '<div class="sr-f"><label>Rank</label><input type="number" step="1" data-sr="ovr" data-id="' + esc(sid) + '" data-f="rank" data-screen="' + esc(r.rank == null ? '' : r.rank) + '" value="' + esc(ro ? ro.value : '') + '" placeholder="screen: ' + esc(r.rank == null ? 'excluded' : r.rank) + '">' + ovrLine(sid, 'rank', r.rank == null ? 'excluded' : r.rank) + '</div>' +
-      '<div class="sr-f"><label>Shortlist</label><label class="sr-inline"><input type="checkbox" data-sr="short" data-id="' + esc(sid) + '"' + (r.shortlisted ? ' checked' : '') + '> Pin to shortlist</label></div>' +
-      '<div class="sr-f"><label>Next action</label><input type="text" data-sr="fld" data-id="' + esc(sid) + '" data-f="short_action" value="' + esc(r.short_action || '') + '"></div>' +
-      '<div class="sr-f"><label>Who</label><input type="text" data-sr="fld" data-id="' + esc(sid) + '" data-f="short_who" value="' + esc(r.short_who || '') + '" placeholder="Peter / Brad"></div>' +
       '</div><div><b>Per-criterion checks</b>' + critRows(r) + '</div>' +
       '<div><b>History</b><div class="sr-audit" data-audit="' + esc(sid) + '">' + (aud ? auditHtml(aud) : '<span class="muted small">Loading...</span>') + '</div>' +
       '<div class="muted small">APN(s): ' + esc(r.apns || '') + (r.address ? ' · ' + esc(r.address) : '') + (r.zoning ? ' · Zone ' + esc(r.zoning) : '') + '</div></div></div></div>';
   }
   function auditHtml(list) {
     if (!list.length) return '<span class="muted small">No changes yet.</span>';
-    return '<ul>' + list.map(function (a) { return '<li>' + esc(a.changed_by || '?') + ' · ' + fmtTs(a.changed_at) + ' · ' + esc(a.field) + ': ' + esc(a.old_value == null ? '-' : a.old_value) + ' &#8594; ' + esc(a.new_value == null ? '-' : a.new_value) + '</li>'; }).join('') + '</ul>';
+    return '<ul>' + list.map(function (a) { return '<li>' + esc(a.changed_by || '?') + ' · ' + fmtTs(a.changed_at) + ' · ' + esc(a.field) + ': ' + esc(a.old_value == null ? '-' : (a.field === 'call' ? normCall(a.old_value) : a.old_value)) + ' &#8594; ' + esc(a.new_value == null ? '-' : (a.field === 'call' ? normCall(a.new_value) : a.new_value)) + '</li>'; }).join('') + '</ul>';
   }
   async function loadAudit(sid) {
     var r = await sb.from('site_review_audit').select('*').eq('site_id', sid).order('changed_at', { ascending: false }).limit(25);
@@ -198,12 +224,16 @@
     var el = document.querySelector('.sr-audit[data-audit="' + CSS.escape(sid) + '"]'); if (el) el.innerHTML = auditHtml(SR.audit[sid]);
   }
   function card(r, i) {
-    var sid = r.site_id, ex = r.bucket === 'Excluded', cls = r.call ? ' sr-' + r.call.toLowerCase() : '';
+    var sid = r.site_id, ex = r.bucket === 'Excluded', call = normCall(r.call), cls = call ? ' sr-' + call.toLowerCase() : '';
+    var countyMode = !!i && typeof i === 'object' && i.county;
+    var pos = countyMode ? i.pos : null;
     var ms = members(), a = avg(sid), ro = ov(sid, 'rank'), so = ov(sid, 'score'), eo = ov(sid, 'eligibility');
-    var rankTxt = ex && !ro ? 'excl.' : (ro ? ro.value : (r.rank == null ? '-' : r.rank));
+    var rankTxt = countyMode ? pos : (ex && !ro ? 'excl.' : (ro ? ro.value : (r.rank == null ? '-' : r.rank)));
+    if (!countyMode && r.market !== 'SD' && !ro) rankTxt = '#' + (r.rank == null ? '-' : r.rank);
     var h = '<div class="sr-card' + cls + (ex ? ' sr-excluded' : '') + '" data-site="' + esc(sid) + '">' +
       '<div class="sr-rank" title="Rank">' + esc(rankTxt) + (ro ? '<span class="sr-ovr">screen ' + esc(r.rank == null ? 'excl.' : r.rank) + '</span>' : '') + '</div>' +
-      '<div class="sr-main"><div class="sr-title"><b>' + esc(sid) + '</b> · ' + esc(r.city || '') + ' <span class="chip">' + esc(r.market) + '</span>' +
+      '<div class="sr-main"><div class="sr-title"><b>' + esc(sid) + '</b> · ' + esc(r.city || '') + ' <span class="chip sr-county">' + esc(countyLabel(r)) + '</span>' +
+      (countyMode ? '' : '<span class="muted small sr-crank" title="Rank within its own county or market list">county rank ' + esc(ex && !ro ? 'excl.' : (ro ? ro.value : (r.rank == null ? '-' : r.rank))) + '</span>') +
       '<span class="muted small">' + (r.acres != null ? (+r.acres).toFixed(2) + ' ac' : '') + (r.est_units != null ? ' · ~' + r.est_units + ' units' : '') + '</span>' +
       '<span class="sr-score">Screen score <b>' + esc(so ? so.value : (r.screen_score == null ? '-' : r.screen_score)) + '</b>' + (so ? ' <span class="sr-ovr">screen said ' + esc(r.screen_score) + '</span>' : '') + '</span>' +
       '<span class="sr-elig">' + esc(eo ? eo.value : (r.bucket || '')) + (eo ? ' <span class="sr-ovr">screen said ' + esc(r.bucket) + '</span>' : '') + '</span>' +
@@ -211,15 +241,16 @@
       (r.address ? '<div class="muted small">' + esc(r.address) + '</div>' : '') +
       '<div class="sr-flags">' + esc(r.key_flags || 'none') + '</div>' +
       (ex ? '<div class="sr-reason"><b>Excluded:</b> ' + esc(r.excl_reason || '') + '</div>' : '') +
-      '<div class="sr-owner muted small">Owner: ' + esc(r.owner || 'not in free data (see map popup)') + '</div>' +
-      '<div class="sr-edit"><label>Call <select data-sr="call" data-id="' + esc(sid) + '"><option value="">-</option>' + CALLS.map(function (c) { return '<option' + (r.call === c ? ' selected' : '') + '>' + c + '</option>'; }).join('') + '</select></label>' +
+      '<div class="sr-owner muted small">Landowner: ' + esc(r.owner || 'not in free data (see map popup)') + '</div>' +
+      '<div class="sr-edit"><label title="' + esc(call ? CALL_TIP[call] || '' : 'Pursue: going after it. Check: needs an answer first. Pass: not for us.') + '">Call <select data-sr="call" data-id="' + esc(sid) + '" class="' + (call ? 'sr-call-' + call.toLowerCase() : '') + '"><option value="">-</option>' + CALLS.map(function (c) { return '<option value="' + c + '" title="' + esc(CALL_TIP[c]) + '"' + (call === c ? ' selected' : '') + '>' + c + '</option>'; }).join('') + '</select></label>' +
       ms.map(function (mn) { return '<label>' + esc(mn) + (mn === me() ? ' (you)' : '') + ' ' + scoreSel(sid, mn) + '</label>'; }).join('') +
       '<span class="sr-avg">Avg <b>' + (a == null ? '-' : a.toFixed(1)) + '</b></span>' +
+      (call === 'Pursue' ? '<label title="Stage only matters once a site is Pursue">Stage <select data-sr="fld" data-id="' + esc(sid) + '" data-f="stage"><option value="">-</option>' + STAGES.map(function (x) { return '<option' + (r.stage === x ? ' selected' : '') + '>' + x + '</option>'; }).join('') + '</select></label>' +
+      '<label title="Owner: who is leading it">Owner <select data-sr="fld" data-id="' + esc(sid) + '" data-f="lead"><option value="">-</option>' + ms.concat(r.lead && ms.indexOf(r.lead) < 0 ? [r.lead] : []).map(function (x) { return '<option' + (r.lead === x ? ' selected' : '') + '>' + esc(x) + '</option>'; }).join('') + '</select></label>' : '') +
       '<button type="button" class="btn sm" data-sr="toggle" data-id="' + esc(sid) + '">' + (SR.open[sid] ? 'Hide details' : 'Details / overrides') + '</button>' +
       '<span class="muted small sr-last">' + lastEdit(r) + '</span></div>' +
       '<div class="sr-notes"><label>Notes<textarea data-sr="fld" data-id="' + esc(sid) + '" data-f="notes" rows="1">' + esc(r.notes || '') + '</textarea></label>' +
       '<label>Next step<textarea data-sr="fld" data-id="' + esc(sid) + '" data-f="next_step" rows="1">' + esc(r.next_step || '') + '</textarea></label></div>' +
-      (SR.view === 'shortlist' ? '<div class="sr-notes"><label>Next action<input type="text" data-sr="fld" data-id="' + esc(sid) + '" data-f="short_action" value="' + esc(r.short_action || '') + '"></label><label>Who<input type="text" data-sr="fld" data-id="' + esc(sid) + '" data-f="short_who" value="' + esc(r.short_who || '') + '"></label></div>' : '') +
       (SR.open[sid] ? detail(r) : '') + '</div></div>';
     return h;
   }
@@ -239,27 +270,95 @@
     }).join('') + '</div>';
   }
   function view() {
-    if (!SR.loaded) { load(); return '<div class="sr-wrap">' + tabs() + '<div class="card muted">' + (SR.err ? 'Could not load the review board: ' + esc(SR.err) : 'Loading Site Review...') + '</div></div>'; }
+    if (!SR.loaded) { load(); return '<div class="sr-wrap">' + tabs('review') + '<div class="card muted">' + (SR.err ? 'Could not load the review board: ' + esc(SR.err) : 'Loading Site Review...') + '</div></div>'; }
     var rows = filtered(), total = rows.length, pages = Math.max(1, Math.ceil(total / SR.size));
     if (SR.page > pages) SR.page = pages;
     var slice = rows.slice((SR.page - 1) * SR.size, SR.page * SR.size);
     var cities = {}; Object.keys(SR.rows).forEach(function (k) { var r = SR.rows[k]; if ((SR.market === 'SD' ? r.market === 'SD' : SR.market === 'ALL' || SR.market === 'TOP20' || r.market === SR.market) && r.city) cities[r.city] = 1; });
-    var counts = { Keep: 0, Dig: 0, Kill: 0 }; Object.keys(SR.rows).forEach(function (k) { var c = SR.rows[k].call; if (c && counts[c] != null && (SR.market !== 'SD' || SR.rows[k].market === 'SD')) counts[c]++; });
+    var counts = { Pursue: 0, Check: 0, Pass: 0 }; Object.keys(SR.rows).forEach(function (k) { var c = normCall(SR.rows[k].call); if (c && counts[c] != null && (SR.market === 'ALL' || SR.market === 'TOP20' || SR.rows[k].market === SR.market)) counts[c]++; });
+    var allRows = Object.keys(SR.rows).map(function (k) { return SR.rows[k]; });
+    var gradedN = allRows.filter(isGraded).length;
     var opt = function (v, l, cur) { return '<option value="' + esc(v) + '"' + (v === cur ? ' selected' : '') + '>' + esc(l) + '</option>'; };
-    var h = '<div class="sr-wrap">' + tabs() + '<div class="hd"><div><h1>Site Review</h1><div class="sub">Peter &amp; Brad · San Diego County ranked in full · <span id="sr-status" class="sr-status">' + esc(SR.status || 'All changes save automatically') + '</span></div></div>' +
+    var h = '<div class="sr-wrap">' + tabs('review') + '<div class="hd"><div><h1>Site Review</h1><div class="sub">Peter &amp; Brad · all graded sites, every county, ranked across counties · ' + gradedN + ' graded · <span id="sr-status" class="sr-status">' + esc(SR.status || 'All changes save automatically') + '</span></div></div>' +
       '<div class="r"><button type="button" class="btn sm" data-sr="reload">Refresh</button></div></div>' + agenda() +
-      '<div class="sr-views seg">' + [['board', 'Review board'], ['shortlist', 'Shortlist'], ['excluded', 'Show excluded'], ['panels', 'Criteria & decisions']].map(function (v) { return '<button type="button" data-sr="view" data-v="' + v[0] + '" class="' + (SR.view === v[0] ? 'on' : '') + '">' + v[1] + '</button>'; }).join('') + '</div>';
+      '<div class="sr-views seg">' + [['board', 'Review board'], ['shortlist', 'Shortlist (Pursue sites)'], ['excluded', 'Show excluded'], ['panels', 'Criteria & decisions']].map(function (v) { return '<button type="button" data-sr="view" data-v="' + v[0] + '" class="' + (SR.view === v[0] ? 'on' : '') + '">' + v[1] + '</button>'; }).join('') + '</div>';
     if (SR.view === 'panels') return h + '<div class="sr-panels">' + criteriaPanel() + decisionsPanel() + '</div></div>';
-    h += '<div class="card sr-filters"><select data-sr="market" aria-label="Market">' + opt('SD', 'San Diego County (all sites)', SR.market) + opt('TOP20', 'Top 20, all markets', SR.market) + opt('OC', 'Orange County (top 20)', SR.market) + opt('BAY', 'Bay Area (top 20)', SR.market) + opt('CC', 'Contra Costa (top 20)', SR.market) + opt('RV', 'Riverside (top 20)', SR.market) + opt('ALL', 'All markets', SR.market) + '</select>' +
+    h += '<div class="card sr-filters"><select data-sr="market" aria-label="Market">' + opt('ALL', 'All counties', SR.market) + opt('SD', 'San Diego County (all sites)', SR.market) + opt('TOP20', 'Top 20, all markets', SR.market) + opt('OC', 'Orange County (top 20)', SR.market) + opt('BAY', 'Bay Area (top 20)', SR.market) + opt('CC', 'Contra Costa (top 20)', SR.market) + opt('RV', 'Riverside (top 20)', SR.market) + '</select>' +
       '<input type="search" data-sr="q" placeholder="Search site ID, address, APN, owner, flags" value="' + esc(SR.q) + '">' +
       '<select data-sr="city" aria-label="City">' + opt('', 'All cities', SR.city) + Object.keys(cities).sort().map(function (c) { return opt(c, c, SR.city); }).join('') + '</select>' +
-      '<select data-sr="callf" aria-label="Call">' + opt('', 'Any call', SR.call) + opt('Keep', 'Keep (' + counts.Keep + ')', SR.call) + opt('Dig', 'Dig (' + counts.Dig + ')', SR.call) + opt('Kill', 'Kill (' + counts.Kill + ')', SR.call) + opt('_none', 'No call yet', SR.call) + '</select>' +
+      '<select data-sr="callf" aria-label="Call">' + opt('', 'Any call', SR.call) + opt('Pursue', 'Pursue (' + counts.Pursue + ')', SR.call) + opt('Check', 'Check (' + counts.Check + ')', SR.call) + opt('Pass', 'Pass (' + counts.Pass + ')', SR.call) + opt('_none', 'No call yet', SR.call) + '</select>' +
       '<select data-sr="sort" aria-label="Sort">' + opt('rank', 'Sort: rank', SR.sort) + opt('score', 'Sort: screen score', SR.sort) + opt('avg', 'Sort: average score', SR.sort) + opt('call', 'Sort: call', SR.sort) + opt('city', 'Sort: city', SR.sort) + '</select>' +
-      (SR.view === 'board' ? '<label class="sr-inline"><input type="checkbox" data-sr="excl"' + (SR.excl ? ' checked' : '') + '> Include excluded</label>' : '') +
+      (SR.view === 'board' ? '<label class="sr-inline"><input type="checkbox" data-sr="ungraded"' + (SR.showUngraded ? ' checked' : '') + '> Show ungraded sites too</label>' : '') +
+      (SR.view === 'board' && SR.showUngraded ? '<label class="sr-inline"><input type="checkbox" data-sr="excl"' + (SR.excl ? ' checked' : '') + '> Include excluded</label>' : '') +
       '<span class="muted small">' + total.toLocaleString() + ' sites</span></div>';
-    h += '<div class="sr-list">' + (slice.map(card).join('') || '<div class="card muted">No sites match.</div>') + '</div>';
+    var empty = (SR.view === 'board' && !SR.showUngraded && !gradedN) ? 'No sites graded yet. Grade on a county page (start with <a href="#/sites/san-diego">San Diego</a>), or tick "Show ungraded sites too".' : 'No sites match.';
+    h += '<div class="sr-list">' + (slice.map(card).join('') || '<div class="card muted">' + empty + '</div>') + '</div>';
     h += '<div class="sr-pager"><button type="button" class="btn sm" data-sr="pg" data-d="-1"' + (SR.page <= 1 ? ' disabled' : '') + '>&#8592; Previous</button><span>Page ' + SR.page + ' of ' + pages + '</span><button type="button" class="btn sm" data-sr="pg" data-d="1"' + (SR.page >= pages ? ' disabled' : '') + '>Next &#8594;</button>' +
       '<select data-sr="size">' + [25, 50, 100, 250].map(function (n) { return opt(String(n), n + ' per page', String(SR.size)); }).join('') + '</select></div></div>';
+    setTimeout(function () { Object.keys(SR.open).forEach(function (sid) { if (SR.open[sid] && !SR.audit[sid]) loadAudit(sid); }); }, 0);
+    return h;
+  }
+
+
+  // ---------- county grading pages ----------
+  function countyRows(c) {
+    var rows = Object.keys(SR.rows).map(function (k) { return SR.rows[k]; }).filter(c.test);
+    rows = rows.filter(function (r) { return r.bucket !== 'Excluded' || SR.cexcl[c.slug] || isGraded(r) || r.notes || r.shortlisted; });
+    rows.sort(function (a, b) {
+      var ax = a.bucket === 'Excluded', bx = b.bucket === 'Excluded';
+      if (ax !== bx) return ax ? 1 : -1;
+      if (ax) return byScore(a, b);
+      return effRank(a) - effRank(b) || byScore(a, b);
+    });
+    return rows;
+  }
+  function digits(x) { return String(x || '').replace(/\D/g, ''); }
+  function legacyFor(c) {
+    // Screening-list sites in this county whose notes could not be matched to a review site.
+    var L = SR.legacy || { sites: [] }, out = [];
+    var boardApns = null;
+    (L.sites || []).forEach(function (s) {
+      if (s.archived_at) return;
+      var cty = s.county || 'San Diego';
+      var inC = c.group === 'BAY' ? cty.toLowerCase().indexOf(c.short.toLowerCase()) >= 0 : cty.toLowerCase().indexOf(c.short.toLowerCase()) >= 0;
+      if (!inC) return;
+      if (s.map_site_id && SR.rows[s.map_site_id]) return;
+      var aps = [digits(s.apn_text)].concat((L.parcels || []).filter(function (p) { return p.site_id === s.id; }).map(function (p) { return p.apn; })).filter(function (a) { return a.length >= 8; });
+      if (!boardApns) { boardApns = {}; Object.keys(SR.rows).forEach(function (k) { String(SR.rows[k].apns || '').split(',').forEach(function (a) { a = digits(a); if (a) boardApns[a] = 1; }); }); }
+      if (aps.some(function (a) { return boardApns[a]; })) return;
+      out.push(s);
+    });
+    return out;
+  }
+  function countyView(slug) {
+    var c = countyOf(slug);
+    if (!SR.loaded) { load(); return '<div class="sr-wrap">' + tabs(c.slug) + '<div class="card muted">' + (SR.err ? 'Could not load the review board: ' + esc(SR.err) : 'Loading ' + esc(c.name) + ' sites...') + '</div></div>'; }
+    var rows = countyRows(c), total = rows.length, size = 50;
+    var graded = rows.filter(isGraded).length;
+    var pages = Math.max(1, Math.ceil(total / size)), pg = Math.min(Math.max(1, SR.cpage[c.slug] || 1), pages);
+    SR.cpage[c.slug] = pg;
+    var start = (pg - 1) * size, slice = rows.slice(start, start + size);
+    var calls = { Pursue: 0, Check: 0, Pass: 0 }; rows.forEach(function (r) { var k = normCall(r.call); if (k && calls[k] != null) calls[k]++; });
+    var idx = COUNTIES.indexOf(c), next = COUNTIES[idx + 1], prev = COUNTIES[idx - 1];
+    var exclN = Object.keys(SR.rows).filter(function (k) { var r = SR.rows[k]; return c.test(r) && r.bucket === 'Excluded'; }).length;
+    var h = '<div class="sr-wrap sr-county-page">' + tabs(c.slug) +
+      '<div class="hd"><div><h1>' + esc(c.name) + '</h1><div class="sub">Grade sites, best ranked first · <span id="sr-status" class="sr-status">' + esc(SR.status || 'All changes save automatically') + '</span></div></div>' +
+      '<div class="r"><button type="button" class="btn sm" data-sr="reload">Refresh</button></div></div>' +
+      '<div class="card sr-progress"><div class="sr-prog-line"><b>' + graded + ' of ' + total + ' graded</b>' +
+      '<span class="muted small">Pursue ' + calls.Pursue + ' · Check ' + calls.Check + ' · Pass ' + calls.Pass + '</span></div>' +
+      '<div class="sr-bar"><div style="width:' + (total ? Math.round(100 * graded / total) : 0) + '%"></div></div>' +
+      '<div class="sr-prog-nav muted small">' + (prev ? '<a href="#/sites/' + prev.slug + '">&#8592; ' + esc(prev.short) + '</a>' : '<span></span>') +
+      '<a href="#/sites/review">See all graded sites in Site Review &#8594;</a>' +
+      (next ? '<a href="#/sites/' + next.slug + '">Next: ' + esc(next.short) + ' &#8594;</a>' : '<a href="#/sites/review">Next: Site Review &#8594;</a>') + '</div>' +
+      (exclN ? '<label class="sr-inline small"><input type="checkbox" data-sr="cexcl" data-c="' + c.slug + '"' + (SR.cexcl[c.slug] ? ' checked' : '') + '> Include ' + exclN.toLocaleString() + ' excluded sites</label>' : '') +
+      '</div>';
+    h += '<div class="sr-list">' + (slice.map(function (r, j) { return card(r, { county: true, pos: start + j + 1 }); }).join('') || '<div class="card muted">No sites listed for this county.</div>') + '</div>';
+    if (pages > 1) h += '<div class="sr-pager"><button type="button" class="btn sm" data-sr="cpg" data-c="' + c.slug + '" data-d="-1"' + (pg <= 1 ? ' disabled' : '') + '>&#8592; Previous</button><span>Page ' + pg + ' of ' + pages + '</span><button type="button" class="btn sm" data-sr="cpg" data-c="' + c.slug + '" data-d="1"' + (pg >= pages ? ' disabled' : '') + '>Next &#8594;</button></div>';
+    var leg = legacyFor(c);
+    if (leg.length) h += '<details class="card sr-legacy"><summary>Screening list notes not tied to a ranked site (' + leg.length + ')</summary>' + leg.map(function (s) {
+      return '<div class="sr-leg"><b>' + esc(s.code) + '</b> <span class="muted small">' + esc(s.jurisdiction || '') + (s.apn_text ? ' · APN ' + esc(s.apn_text) : '') + '</span><div>' + esc(s.notes || '') + '</div></div>';
+    }).join('') + '</details>';
+    h += '</div>';
     setTimeout(function () { Object.keys(SR.open).forEach(function (sid) { if (SR.open[sid] && !SR.audit[sid]) loadAudit(sid); }); }, 0);
     return h;
   }
@@ -304,7 +403,7 @@
     var sid = el.getAttribute('data-id');
     if (k === 'call') { var p = { call: el.value || null }; saveBoard(sid, p).then(P.render); }
     else if (k === 'score') saveScore(sid, el.value ? parseInt(el.value, 10) : null);
-    else if (k === 'fld') { var pp = {}; pp[el.getAttribute('data-f')] = el.value; saveBoard(sid, pp); }
+    else if (k === 'fld') { var pp = {}, f = el.getAttribute('data-f'); pp[f] = el.value === '' && /^(priority|stage|lead)$/.test(f) ? null : el.value; saveBoard(sid, pp).then(function () { if (/^(priority|stage|lead)$/.test(f)) P.render(); }); }
     else if (k === 'short') saveBoard(sid, { shortlisted: el.checked }).then(P.render);
     else if (k === 'ovr') saveOvr(sid, el.getAttribute('data-f'), el.value.trim(), el.getAttribute('data-screen'));
     else if (k === 'crit') { var pc = {}; var f = el.getAttribute('data-f'); pc[f] = f === 'weight' ? (el.value === '' ? null : parseFloat(el.value)) : el.value; saveOther('site_review_criteria', sid, pc); }
@@ -314,6 +413,8 @@
     else if (k === 'callf') { SR.call = el.value; SR.page = 1; P.render(); }
     else if (k === 'sort') { SR.sort = el.value; P.render(); }
     else if (k === 'excl') { SR.excl = el.checked; SR.page = 1; P.render(); }
+    else if (k === 'ungraded') { SR.showUngraded = el.checked; SR.page = 1; P.render(); }
+    else if (k === 'cexcl') { SR.cexcl[el.getAttribute('data-c')] = el.checked; SR.cpage[el.getAttribute('data-c')] = 1; P.render(); }
     else if (k === 'size') { SR.size = parseInt(el.value, 10) || 50; SR.page = 1; P.render(); }
   });
   var qT = null;
@@ -334,9 +435,10 @@
     var k = b.getAttribute('data-sr'), sid = b.getAttribute('data-id');
     if (k === 'view') { SR.view = b.getAttribute('data-v'); SR.page = 1; P.render(); }
     else if (k === 'pg') { SR.page += parseInt(b.getAttribute('data-d'), 10); P.render(); window.scrollTo(0, 0); }
+    else if (k === 'cpg') { var cc = b.getAttribute('data-c'); SR.cpage[cc] = (SR.cpage[cc] || 1) + parseInt(b.getAttribute('data-d'), 10); P.render(); window.scrollTo(0, 0); }
     else if (k === 'toggle') { SR.open[sid] = !SR.open[sid]; P.render(); }
     else if (k === 'reload') { SR.loaded = false; load(true); }
     else if (k === 'critDel') { sb.from('site_review_criteria').delete().eq('id', sid).then(function (r) { if (!r.error) { SR.crit = SR.crit.filter(function (c) { return c.id !== sid; }); P.render(); } }); }
   });
-  window.SiteReview = { view: view, SR: SR, load: load };
+  window.SiteReview = { view: view, countyView: countyView, SR: SR, load: load };
 })();

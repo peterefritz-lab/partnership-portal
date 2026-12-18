@@ -2176,6 +2176,8 @@
     if (!S.rvLoaded) { rvLoad(); return '<div class="card muted">Loading sites...</div>'; }
     if (routeObj && routeObj.review) return window.SiteReview ? window.SiteReview.view() : '<div class="card muted">Site Review is not available.</div>';
     if (routeObj && routeObj.key) return stDetail(routeObj);
+    // County pages are the county-by-county grading pages (same review records as Site Review).
+    if (window.SiteReview && window.SiteReview.countyView) return window.SiteReview.countyView(stRouteCounty(routeObj).slug);
     var co = stRouteCounty(routeObj), st = stStats(co), f = Object.assign({}, S.stf, { ranked: stRankedForRoute() }), nFilt = stFilterCount();
     var h = '<div class="stpage' + (S.stFiltersOpen ? ' st-filters-open' : '') + '"><div class="hd sthd"><div><h1>' + esc(co.name) + '</h1>' +
       '<div class="sub">' + st.total.toLocaleString() + ' sites · A ' + st.by.A + ' · B ' + st.by.B + ' · C ' + st.by.C + ' · D ' + (st.by.D || 0) + ' · Pass ' + st.by.Pass + '</div></div>' +
