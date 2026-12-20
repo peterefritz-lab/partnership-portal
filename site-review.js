@@ -247,22 +247,69 @@
     var keys = market === 'SD' ? SD_CRIT : CN_CRIT[market];
     return keys && keys[i] ? keys[i].replace(/_/g, ' ') : 'check ' + (i + 1);
   }
+  /* ---------- AA-26: standard "To check" step per criterion ---------- */
+  var TOCHECK = {
+    zoning: 'Confirm the zone (and any specific plan or planned-development rules) allows multifamily townhomes; for single-family zones, confirm the parcel is vacant or underused. Needs-review zones: confirm with the city and counsel.',
+    min_density: 'Confirm the minimum density in the zoning code or specific plan; a minimum above 50 du/ac makes AB 1751 unavailable (confirm with counsel).',
+    sb79: 'Check how much of the site is inside the mapped SB 79 transit zone (half or more excludes it); in a pushback city, confirm with counsel.',
+    mobilehome: 'Confirm whether a mobilehome or RV park operates here and whether residents are protected; confirm with counsel.',
+    urban_infill: 'Confirm the site is in an urban area, or that at least 3 sides (75% of the perimeter) adjoin urban uses, using aerial photos or a site visit.',
+    lot_size: 'Check the lot can fit at least two 600-sf lots; if the site is over the 150-unit cap, size the project to the cap or split the site.',
+    he_lower: 'Check the housing element site inventory (HCD / city) to see whether this site is identified for lower-income housing; if it is, confirm with counsel.',
+    existing_housing: 'Confirm existing units, tenants, affordability restrictions, rent control and Ellis Act history from title, permits and the owner; confirm tenant protections with counsel.',
+    farmland: 'Check the FMMP farmland designation and any Williamson Act contract; confirm with counsel if under contract.',
+    wetlands: 'See if the lot layout can avoid the mapped wetland; biological review (wetland delineation).',
+    fire: 'Check the CAL FIRE hazard map and any city or district fire zone; city-only zones are flagged, not excluded. Very high fire zones need fire-safety mitigation; confirm requirements with the fire authority and counsel.',
+    hazardous: 'Check EnviroStor and GeoTracker for the site; for closed cases, confirm the closure allows residential use.',
+    fault: 'Check the Alquist-Priolo zone; a geologic/fault study is likely needed and homes must meet seismic code.',
+    flood_sfha: 'Check the FEMA flood map; building is allowed with a LOMR or NFIP-compliant design. See if lots can avoid the flood area.',
+    floodway: 'Check the FEMA floodway; building is allowed only with a no-rise certification. See if lots can avoid the floodway.',
+    nccp: 'Check the conservation plan status and boundaries (NCCP/HCP, MSCP, MHCP, MSHCP); biological review and lot design may avoid conserved areas.',
+    habitat: 'Biological review and lot design: confirm USFWS critical habitat coverage (50% or more fails) and any survey-area requirements.',
+    easement: 'Check the recorded easement or open-space restriction in title; confirm whether it is a conservation easement.',
+    historic: 'Confirm designated or contributing status with the city historic register, the State Office of Historic Preservation and the National Register.',
+    water: 'Confirm water service with the water provider or district.',
+    sewer: 'Confirm sewer service with the sewer district (or septic feasibility).',
+    coastal: 'Coastal Zone: a coastal development permit (CDP) is needed; confirm with the city and Coastal Commission, and with counsel.',
+    bcdc: 'Check whether the site is within BCDC jurisdiction (shoreline band) and whether a BCDC permit is needed.',
+    remnant: 'Check on aerial photos and the parcel map whether this is an unbuildable sliver, right-of-way or common-area lot.',
+    site_check: 'Check Assessor records, aerial photos and permits to confirm current use and that the parcel is a usable development site.',
+    manual_history: 'Check Ellis Act (15-year), rent control and tenant history with title and the city.',
+    slope_3dep: 'Check where the steep slope sits (edge or middle) on a topo map, and the local hillside / steep-slope rules.',
+    airport: 'Confirm ALUCP zone limits (noise, safety zones, density) with the ALUC / airport land use plan.'
+  };
+  function toCheck(key, st, note) {
+    var n = String(note || '');
+    if (key === 'sb79' && /pushback/i.test(n)) return 'SB 79 pushback city, may reopen for AB 1751: confirm with counsel.';
+    if (key === 'habitat' && /critical habitat/i.test(n) && st === 'X') return 'Confirm USFWS final critical habitat coverage; 50% or more of the site fails, so check whether the mapped area is accurate and whether a smaller site or lot design avoids it; confirm with counsel.';
+    if (key === 'fire' && /LOCAL|city-adopted|city-published|city\/district/i.test(n)) return 'City- or district-only fire zone (flagged, not excluded): confirm the local fire zone and its rules with the fire authority; whether it excludes under AB 1751 is a legal question, confirm with counsel.';
+    return TOCHECK[key] || 'Review the note and confirm this check with the city and, where the rule is uncertain, counsel.';
+  }
   function whyHtml(r, compact) {
     if (!WHY) return '<span class="muted small">Loading reasons...</span>';
     var w = WHY[r.site_id], code = r.screen_checks || '';
+    var keys = r.market === 'SD' ? SD_CRIT : CN_CRIT[r.market];
     var out = [];
     for (var i = 0; i < code.length; i++) {
       var ch = code.charAt(i); if (ch !== 'F' && ch !== 'X') continue;
-      if (compact && i !== 0) continue;
       var items = w && w[String(i)];
       var nm = critName(r.market, i);
-      if (!items || !items.length) { if (!compact) out.push('<div><b>' + esc(nm) + ' ' + (ch === 'X' ? 'FAIL' : 'FLAG') + ':</b> <span class="muted">reason detail not recorded</span></div>'); continue; }
-      items.forEach(function (it) {
-        var who = it[1] && it[1].length ? ' <span class="muted small">(' + esc(it[1].join(', ')) + ')</span>' : '';
-        out.push('<div><b>' + esc(nm) + ' ' + (ch === 'X' ? 'FAIL' : 'FLAG') + ':</b> ' + esc(it[0]) + who + '</div>');
-      });
+      var key = keys && keys[i] ? keys[i] : '';
+      var word = ch === 'X' ? 'FAIL' : 'FLAG';
+      var col = ch === 'X' ? '#b91c1c' : '#b45309';
+      var h = '<div class="sr-whyitem" style="margin:4px 0 6px;padding-left:6px;border-left:3px solid ' + col + '"><div><b>' + esc(nm) + '</b> · <b style="color:' + col + '">' + word + '</b></div>';
+      if (!items || !items.length) {
+        h += '<div><span class="muted">Why:</span> <span class="muted">reason detail not recorded</span></div>' +
+          '<div><span class="muted">To check:</span> ' + esc(toCheck(key, ch, '')) + '</div>';
+      } else {
+        items.forEach(function (it) {
+          var who = it[1] && it[1].length ? ' <span class="muted small">(' + esc(it[1].join(', ')) + ')</span>' : '';
+          h += '<div><span class="muted">Why:</span> ' + esc(it[0]) + who + '</div>' +
+            '<div><span class="muted">To check:</span> ' + esc(toCheck(key, ch, it[0])) + '</div>';
+        });
+      }
+      out.push(h + '</div>');
     }
-    if (compact && !out.length) return '';
     return out.join('') || '<span class="muted small">No flagged checks.</span>';
   }
   function fillWhy() {
@@ -286,7 +333,8 @@
   function critRows(r) {
     var code = r.screen_checks || '';
     var keys = r.market === 'SD' ? SD_CRIT : null;
-    if (!keys || !code) return '<div class="muted small">Per-criterion checks: see the map popup (Open on map). Overrides can be made there.</div>';
+    if (!keys) keys = CN_CRIT[r.market];
+    if (!keys || !code) return '<div class="muted small">Per-criterion checks: see the map popup (Open on map).</div>';
     return '<table class="sr-crit"><tbody>' + keys.map(function (k, i) {
       var s = code.charAt(i) || 'N', o = ov(r.site_id, 'crit:' + k), cur = o ? o.value : CN[s];
       return '<tr><td>' + esc(k.replace(/_/g, ' ')) + '</td><td><select data-sr="ovr" data-id="' + esc(r.site_id) + '" data-f="crit:' + k + '" data-screen="' + CN[s] + '">' +
@@ -334,7 +382,7 @@
       '<a class="btn sm pri sr-map" target="_blank" rel="noopener" href="' + esc(mapUrl(r)) + '">Open on map &#8599;</a></div>' +
       (r.address ? '<div class="muted small">' + esc(r.address) + '</div>' : '') +
       '<div class="sr-flags">' + esc(r.key_flags || 'none') + '</div>' +
-      ((r.screen_checks || '').charAt(0) !== 'P' && (r.screen_checks || '').charAt(0) !== 'N' && r.screen_checks ? '<div class="sr-why sr-why-card muted small" data-why="' + esc(sid) + '" data-compact="1"></div>' : '') +
+      (/[FX]/.test(r.screen_checks || '') ? '<div class="sr-why sr-why-card" data-why="' + esc(sid) + '" style="font-size:12px;margin-top:3px"><b>Why flagged / failed</b></div>' : '') +
       (ex ? '<div class="sr-reason"><b>Excluded:</b> ' + esc(r.excl_reason || '') + '</div>' : '') +
       '<div class="sr-owner muted small">Landowner: ' + esc(r.owner || 'not in free data (see map popup)') + '</div>' +
       '<div class="sr-edit"><label title="' + esc(call ? CALL_TIP[call] || '' : 'Pursue: going after it. Check: needs an answer first. Pass: not for us.') + '">Call <select data-sr="call" data-id="' + esc(sid) + '" class="' + (call ? 'sr-call-' + call.toLowerCase() : '') + '"><option value="">-</option>' + CALLS.map(function (c) { return '<option value="' + c + '" title="' + esc(CALL_TIP[c]) + '"' + (call === c ? ' selected' : '') + '>' + c + '</option>'; }).join('') + '</select></label>' +
