@@ -56,15 +56,36 @@
   SR.market = 'ALL'; SR.showUngraded = false; SR.cpage = {}; SR.cexcl = {};
   SR.legacy = { sites: [], review: [] };
 
+  async function srRetry(fn) {
+    var delays = [400, 1200, 2800], lastErr = null;
+    for (var a = 0; a <= delays.length; a++) {
+      try {
+        var r = await fn();
+        if (r && !r.error) return r;
+        lastErr = (r && r.error) || new Error('query failed');
+      } catch (e) { lastErr = e; }
+      if (a < delays.length) await new Promise(function (res) { setTimeout(res, delays[a]); });
+    }
+    throw lastErr;
+  }
   async function all(table, order) {
-    var out = [], i = 0, step = 1000;
+    var out = [], i = 0, step = 1000, lastKey = null, useKeyset = (order === 'site_id');
     for (;;) {
-      var q = sb.from(table).select('*'); if (order) q = q.order(order);
-      var r = await q.range(i, i + step - 1);
-      if (r.error) throw r.error;
-      out = out.concat(r.data || []);
-      if (!r.data || r.data.length < step) break;
-      i += step;
+      var r = await srRetry(function () {
+        var q = sb.from(table).select('*');
+        if (order) q = q.order(order, { ascending: true });
+        if (useKeyset) {
+          q = q.limit(step);
+          if (lastKey !== null) q = q.gt(order, lastKey);
+          return q;
+        }
+        return q.range(i, i + step - 1);
+      });
+      var rows = r.data || [];
+      out = out.concat(rows);
+      if (rows.length < step) break;
+      if (useKeyset) lastKey = rows[rows.length - 1][order];
+      else i += step;
     }
     return out;
   }
