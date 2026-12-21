@@ -301,6 +301,9 @@
   };
   function toCheck(key, st, note) {
     var n = String(note || '');
+    /* SB 79 decision (Peter, 2026-12-21): draft SANDAG zone stays FLAG until final; pushback cities keep the counsel note. */
+    if (key === 'sb79' && /DRAFT SANDAG SB 79 zone/.test(n)) return (/pushback/i.test(n) ? 'SB 79 pushback city, may reopen for AB 1751: confirm with counsel. ' : '') + 'Stays FLAG until SANDAG finalizes its SB 79 map: re-check the share of the site inside the final zone (half or more would likely exclude it) when SANDAG finalizes.';
+    if (key === 'sb79' && /Mapped SB 79 zone:/.test(n) && /pushback/i.test(n)) return 'SB 79 pushback city, may reopen for AB 1751: confirm with counsel. Confirm the mapped SB 79 zone and the share of the site inside it.';
     if (key === 'sb79' && /pushback/i.test(n)) return 'SB 79 pushback city, may reopen for AB 1751: confirm with counsel.';
     if (key === 'habitat' && /critical habitat/i.test(n) && st === 'X') return 'Confirm USFWS final critical habitat coverage; 50% or more of the site fails, so check whether the mapped area is accurate and whether a smaller site or lot design avoids it; confirm with counsel.';
     if (key === 'fire' && /LOCAL|city-adopted|city-published|city\/district/i.test(n)) return 'City- or district-only fire zone (flagged, not excluded): confirm the local fire zone and its rules with the fire authority; whether it excludes under AB 1751 is a legal question, confirm with counsel.';
