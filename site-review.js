@@ -89,11 +89,66 @@
     }
     return out;
   }
+  /* ---------- static screening data (egress fix, 2026-12-22) ----------
+     Screening columns of site_review_board come from a static file on GitHub Pages (sd-site-map/data/board_portal.json.gz).
+     Supabase is read only for the members' fields (call, scores, notes, next step, stage, lead, who/when edited).
+     Rows that exist only in Supabase are kept; rows that exist only in the static file show with no call. */
+  var STATIC_BASE = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? new URL('../sd-site-map/data/', location.href).href : 'https://peterefritz-lab.github.io/sd-site-map/data/';
+  var MEMBER_COLS = ['site_id', 'call', 'notes', 'next_step', 'stage', 'lead', 'priority', 'shortlisted', 'short_action', 'short_who', 'updated_at', 'updated_by'];
+  async function gunzipJson(buf) {
+    var u = new Uint8Array(buf), t;
+    if (u.length > 2 && u[0] === 0x1f && u[1] === 0x8b) t = await new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+    else t = new TextDecoder().decode(u);
+    return JSON.parse(t);
+  }
+  async function staticJson(name) {
+    var v = '';
+    try { var m = await fetch(STATIC_BASE + 'manifest.json', { cache: 'no-cache' }); if (m.ok) { var mj = await m.json(); if (mj.datasets && mj.datasets[name]) v = '?v=' + mj.datasets[name].sha; else if (mj.datasets) throw new Error('not in manifest'); } } catch (e) { if (/manifest/.test(e.message)) throw e; }
+    var r = await fetch(STATIC_BASE + name + '.json.gz' + v);
+    if (!r.ok) throw new Error('static ' + name + ' HTTP ' + r.status);
+    return gunzipJson(await r.arrayBuffer());
+  }
+  function mergeMember(base, m) {
+    var o = Object.assign({}, base || {});
+    MEMBER_COLS.forEach(function (c) { if (c in m) o[c] = m[c]; });
+    return o;
+  }
+  async function memberRows() {
+    var out = [], lastKey = null;
+    for (;;) {
+      var lk = lastKey;
+      var r = await srRetry(function () {
+        var q = sb.from('site_review_board').select(MEMBER_COLS.join(',')).order('site_id', { ascending: true }).limit(1000);
+        if (lk !== null) q = q.gt('site_id', lk);
+        return q;
+      });
+      var rows = r.data || [];
+      out = out.concat(rows);
+      if (rows.length < 1000) break;
+      lastKey = rows[rows.length - 1].site_id;
+    }
+    return out;
+  }
+  async function loadBoard() {
+    if (!/[?&]static=0\b/.test(location.search)) {
+      try {
+        var st = await staticJson('board_portal');
+        var mem = await memberRows();
+        var byId = {};
+        st.rows.forEach(function (a) { var o = {}; st.cols.forEach(function (c, i) { o[c] = a[i]; }); byId[o.site_id] = o; });
+        mem.forEach(function (m) { byId[m.site_id] = mergeMember(byId[m.site_id], m); });
+        SR.staticBoard = true;
+        return Object.keys(byId).map(function (k) { return byId[k]; });
+      } catch (e) { console.warn('static board unavailable, using Supabase', e); }
+    }
+    SR.staticBoard = false;
+    return all('site_review_board', 'site_id');
+  }
   async function load(force) {
     if (SR.loading || (SR.loaded && !force)) return;
     SR.loading = true;
     try {
-      var r = await Promise.all([all('site_review_board', 'site_id'), all('site_review_scores'), all('site_review_overrides'), all('site_review_criteria', 'pos'), all('site_review_decisions', 'pos'),
+      var r = await Promise.all([loadBoard(), all('site_review_scores'), all('site_review_overrides'), all('site_review_criteria', 'pos'), all('site_review_decisions', 'pos'),
         sb.from('sites').select('id,code,county,jurisdiction,map_site_id,apn_text,notes,grade,priority,status,owner,flagged,flag_note,archived_at'), sb.from('site_parcels').select('site_id,apn')]);
       SR.legacy = { sites: (r[5] && r[5].data) || [], parcels: (r[6] && r[6].data) || [] };
       SR.rows = {}; r[0].forEach(function (x) { SR.rows[x.site_id] = x; });
@@ -119,7 +174,7 @@
   }
   function apply(t, p) {
     var n = p.new || {}, o = p.old || {};
-    if (t === 'site_review_board') { if (n.site_id) SR.rows[n.site_id] = n; }
+    if (t === 'site_review_board') { if (n.site_id) SR.rows[n.site_id] = SR.staticBoard ? mergeMember(SR.rows[n.site_id], n) : n; }
     else if (t === 'site_review_scores') {
       var sid = n.site_id || o.site_id, mem = n.member || o.member; if (!sid) return;
       SR.scores[sid] = SR.scores[sid] || {};
@@ -246,6 +301,10 @@
     if (whyWait) return whyWait;
     whyWait = (async function () {
       try {
+        if (!/[?&]static=0\b/.test(location.search)) {
+          try { WHY = await staticJson('portal_reasons'); fillWhy(); return WHY; }
+          catch (e) { console.warn('static portal reasons unavailable, using Supabase', e); }
+        }
         var parts = [], i = 0;
         for (;;) {
           var q = await sb.from('map_data').select('part,data').eq('dataset', 'portal_reasons').order('part').range(i, i + 4);
@@ -548,7 +607,7 @@
     setStatus('Saving...');
     var r = await sb.from('site_review_board').update(patch).eq('site_id', sid).select().single();
     if (r.error) { setStatus('Could not save: ' + r.error.message, true); return; }
-    SR.rows[sid] = r.data; delete SR.audit[sid]; setStatus('Saved ' + fmtTs(r.data.updated_at));
+    SR.rows[sid] = SR.staticBoard ? mergeMember(SR.rows[sid], r.data) : r.data; delete SR.audit[sid]; setStatus('Saved ' + fmtTs(r.data.updated_at));
   }
   async function saveScore(sid, v) {
     setStatus('Saving...');
