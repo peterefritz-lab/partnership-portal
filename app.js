@@ -1867,8 +1867,8 @@
   var ST_CONTACT = ['contact_name', 'contact_phone', 'contact_email', 'mailing_address', 'contact_notes'];
   var ST_TONE = Object.assign({}, RV_TONE, { 'Owner contacted': 'warn', 'In talks': 'ok', 'Pass': 'bad' });
   var ST_GTONE = Object.assign({}, RV_GTONE, { D: 'bad' });
-  S.stf = S.stf || { q: '', city: '', grade: '', status: '', priority: '', flag: '', view: '', ranked: true, page: 1 };
-  if (S.stf.ranked == null) S.stf.ranked = true;
+  S.stf = S.stf || { q: '', city: '', grade: '', status: '', priority: '', flag: '', view: '', ranked: false, page: 1 };
+  if (S.stf.ranked == null) S.stf.ranked = false;
   // Default for the "2-6 ac ranked" chip: off for every county, so the list opens unfiltered; the switch stays available (Peter, 2026-12-09).
   function stRankedDefault(c) { return false; }
   function stRankedForRoute() {
